@@ -48,11 +48,17 @@ notebook's own specification (fullyear_ridge24): test R2 0.924 -> 0.982 at JDA,
 sigma_DIU 11.00 -> 8.27, and both gamma terms become active. window_ridge24 is
 unchanged to two decimals, as it must be.
 
-Outputs (written next to this script):
-    fullyear_archx.csv          ARCH-X coefficients, every specification
-    fullyear_meanmodel.csv      mean-model coefficients and skill
-    fullyear_R_<spec>.csv       residual correlation matrices
-    fullyear_report.txt
+Run:  python fitting/fitInflowFullYear.py   (reads data/raw only)
+
+Outputs, data/ (full-year fits only):
+    fullyear_params.csv         one row per model x dam: mean model (a0, a1, b1),
+                                sigma_DIU, test R2, ARCH-X coefficients and
+                                normalisation, test coverage at 90/95/99%
+    fullyear_paperform.csv      hourly: inflow, forecast, residual, ARCH-X sigma,
+    fullyear_ridge24.csv        upstream release and ramp (lagged), train/test split
+Outputs, fitting/:
+    fullyear_report.txt         printed log, incl. the Sep-Dec window fits and
+                                test-residual correlation matrices
 """
 
 import numpy as np
@@ -65,12 +71,15 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import r2_score
 
 import os
-_CANDS = [("/Users/elizacohn/Desktop/cascaded-hydro/simulation-data",
-           "/Users/elizacohn/Desktop/Columbia River Data/US ACE Data 2026"),
-          ("/mnt/user-data/uploads/cascaded-hydro/simulation-data",
-           "/mnt/user-data/uploads/Columbia River Data/US ACE Data 2026")]
-SIM, ACE = next((s, a) for s, a in _CANDS if os.path.isdir(s))
+# 2026-11-11 -- paths now point inside the repo. Raw USACE exports are read
+# from data/raw; the three tables the paper and Comment 2.1 use are written to
+# data/ (fullyear_meanmodel.csv, fullyear_archx.csv, fullyear_residuals.csv);
+# the report, residual correlations and Fig. 2 panel exports stay in fitting/.
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ACE = os.path.join(_ROOT, "data", "raw", "usace-forebay")
+SIM = os.path.join(_ROOT, "data", "raw", "usace-flow")
 OUT = os.path.dirname(os.path.abspath(__file__))
+DATA_OUT = os.path.join(_ROOT, "data")
 
 UNITS = ["mcn", "jda", "tda", "bon"]
 K = 0.0826446                      # kaf per kcfs-hour
@@ -111,7 +120,7 @@ def build_recon():
 
     out = None
     for u in UNITS:
-        d = pd.read_csv(f"{SIM}/{src[u]}/{src[u]}.csv")
+        d = pd.read_csv(f"{SIM}/{src[u]}.csv")
         d["datetime"] = pd.to_datetime(d["Date Time"], errors="coerce")
         g = f"{pre[u]}.Flow-Gen.Ave.1Hour.1Hour.CBT-REV [kcfs]"
         s = f"{pre[u]}.Flow-Spill.Ave.1Hour.1Hour.CBT-REV [kcfs]"
@@ -233,22 +242,31 @@ def fit_archx(tr):
     X = np.column_stack(X)
     e2 = np.r_[0.0, e[:-1] ** 2]
 
-    def nll(p):
+    # 2026-11-11 -- OPTIMISER FIX. The search now runs on (omega, alpha,
+    # g_rel, g_ramp) / (v0, 1, v0, v0) with the mean NLL, from 8 starts and
+    # tighter tolerances. Optimising raw kcfs^2 with ftol 1e-8 stopped early
+    # in 3 of 8 full-year fits (paperform JDA/TDA, ridge24 TDA); cov95 moved
+    # by <= 0.001, gamma rose (ridge24 TDA gamma/sigma^2 1.25 -> 1.36).
+    scale = np.array([v0, 1.0, v0, v0])
+
+    def nll_raw(p):
         w, a, gu, gr = p
         s2 = np.where(reset, v0, w + a * e2 + gu * X[:, 0] + gr * X[:, 1])
         if np.any(~np.isfinite(s2)) or np.any(s2 <= 0):
             return 1e20
-        return -(-0.5 * (np.log(2 * np.pi) + np.log(s2) + e ** 2 / s2))[~reset].sum()
+        return 0.5 * (np.log(2 * np.pi) + np.log(s2) + e ** 2 / s2)[~reset].sum()
 
+    n_obs = int((~reset).sum())
+    nll = lambda x: nll_raw(x * scale) / n_obs
+    starts = [[w, a, g, g] for w in (0.3, 0.8) for a in (0.05, 0.3) for g in (0.05, 1.0)]
     best = min((minimize(nll, s, method="L-BFGS-B",
                          bounds=[(1e-8, None), (0, CAP), (0, None), (0, None)],
-                         options={"maxiter": 5000, "ftol": 1e-8})
-                for s in ([0.8 * v0, 0.10, 0.05 * v0, 0.05 * v0],
-                          [0.5 * v0, 0.25, 0.10 * v0, 0.10 * v0])),
+                         options={"maxiter": 20000, "ftol": 1e-14, "gtol": 1e-10})
+                for s in starts),
                key=lambda f: f.fun)
-    w, a, gu, gr = best.x
+    w, a, gu, gr = best.x * scale
     return dict(omega=w, alpha=a, beta=0.0, gamma_release=gu, gamma_ramp=gr,
-                x_ranges=rng, v0=v0, converged=bool(best.success))
+                x_ranges=rng, v0=v0, nll=best.fun * n_obs, converged=bool(best.success))
 
 
 def apply_archx(te, m):
@@ -270,7 +288,7 @@ def apply_archx(te, m):
 # --------------------------------------------------------------------------
 def run(rec, spec, mean_fn, window_only):
     d = rec[rec["in_window"]].reset_index(drop=True) if window_only else rec
-    rows, mrows, resid = [], [], {}
+    rows, mrows, resid, SER = [], [], {}, {}
 
     for unit in UNITS:
         if unit == "mcn":
@@ -298,6 +316,10 @@ def run(rec, spec, mean_fn, window_only):
         if unit == "mcn":
             m["gamma_release"] = m["gamma_ramp"] = 0.0
         sg, zz, rs = apply_archx(Fte, m)
+        sg_all, _, _ = apply_archx(F, m)                  # sigma path, every hour
+        SER[unit] = pd.DataFrame({"inflow": d[f"{unit}_inflow"], "forecast": pred,
+                                  "residual": r, "sigma_archx": pd.Series(sg_all, index=F.index),
+                                  "up_release": F["release"], "up_ramp": F["ramp"]})
         rows.append(dict(spec=spec, unit=unit, omega=m["omega"], alpha=m["alpha"],
                          beta=0.0, gamma_release=m["gamma_release"],
                          gamma_ramp=m["gamma_ramp"],
@@ -310,16 +332,27 @@ def run(rec, spec, mean_fn, window_only):
                          sigma_mean=float(sg[~rs].mean()),
                          sigma_p5=float(np.percentile(sg[~rs], 5)),
                          sigma_p95=float(np.percentile(sg[~rs], 95)),
+                         coverage_90=float((np.abs(zz[~rs]) <= 1.644854).mean()),
                          coverage_95=float((np.abs(zz[~rs]) <= 1.959964).mean()),
+                         coverage_99=float((np.abs(zz[~rs]) <= 2.575829).mean()),
+                         omega_norm=m["omega"] / mrows[-1]["sigma_DIU"] ** 2,
+                         gamma_norm=(m["gamma_release"] + m["gamma_ramp"])
+                                    / mrows[-1]["sigma_DIU"] ** 2,
+                         nll_train=m["nll"],
                          converged=m["converged"]))
 
     E = pd.DataFrame(resid)
     E = E[d["season_year"].isin(TEST).values].dropna()
+    run.series[spec] = (d, SER)
     return pd.DataFrame(rows), pd.DataFrame(mrows), E.corr().loc[UNITS, UNITS]
+
+
+run.series = {}
 
 
 # --------------------------------------------------------------------------
 # 4. extra exports for the Fig. 2 redesign (v2)
+#    NOT CALLED since 2026-11-12 (outputs condensed); kept for reference.
 # --------------------------------------------------------------------------
 def export_panel_data(rec):
     """Panel (b): predicted vs. observed on held-out years, all 4 dams, under
@@ -483,10 +516,31 @@ def main():
         say()
 
     A = pd.concat(A, ignore_index=True); M = pd.concat(M, ignore_index=True)
-    A.to_csv(f"{OUT}/fullyear_archx.csv", index=False)
-    M.to_csv(f"{OUT}/fullyear_meanmodel.csv", index=False)
-    for k, R in Rs.items():
-        R.to_csv(f"{OUT}/fullyear_R_{k}.csv")
+
+    # 2026-11-12 -- CONDENSED OUTPUTS. Only the two full-year fits are written;
+    # the Sep-Dec window fits and residual correlations stay in the report.
+    #   data/fullyear_params.csv     one row per model x dam: mean model,
+    #                                sigma_DIU, ARCH-X, test coverage
+    #   data/fullyear_<model>.csv    hourly series for that model
+    full = ["fullyear_paperform", "fullyear_ridge24"]
+    P = M[M.spec.isin(full)].rename(columns={"n": "n_mean"}).merge(
+        A[A.spec.isin(full)].drop(columns="sigma_DIU"), on=["spec", "unit"])
+    P.insert(0, "model", P.pop("spec").str.replace("fullyear_", ""))
+    P["unit"] = P["unit"].str.upper()
+    P.to_csv(f"{DATA_OUT}/fullyear_params.csv", index=False)
+
+    for spec in full:
+        _, SER = run.series[spec]
+        S = rec[["datetime", "season_year"]].copy()
+        S["split"] = np.where(S.season_year.isin(TRAIN), "train",
+                              np.where(S.season_year.isin(TEST), "test", "other"))
+        for u in UNITS:
+            cols = ["inflow", "forecast", "residual", "sigma_archx"]
+            if u != "mcn":
+                cols += ["up_release", "up_ramp"]          # upstream, lagged by tau
+            for c in cols:
+                S[f"{u.upper()}_{c}"] = SER[u][c]
+        S.to_csv(f"{DATA_OUT}/{spec}.csv", index=False, float_format="%.6g")
 
     say("===== what the Sep-Dec window was costing (paper-form mean model)")
     w = A[A.spec == "window_paperform"].set_index("unit")
@@ -498,13 +552,11 @@ def main():
                 f"   g_ramp {w.loc[u,'gamma_ramp']:8.2f} -> {f.loc[u,'gamma_ramp']:8.2f}"
                 f"   cover95 {w.loc[u,'coverage_95']:.3f} -> {f.loc[u,'coverage_95']:.3f}")
 
-    export_panel_data(rec)
-
+    say()
+    say(f"wrote fullyear_params.csv, fullyear_paperform.csv, fullyear_ridge24.csv to {DATA_OUT}")
+    say(f"wrote fullyear_report.txt to {OUT}")
     with open(f"{OUT}/fullyear_report.txt", "w") as fh:
         fh.write("\n".join(LOG) + "\n")
-    say()
-    say(f"wrote fullyear_archx.csv, fullyear_meanmodel.csv, fullyear_R_*.csv, "
-        f"fullyear_panelb_test.csv, fullyear_paneld_tda_series.csv to {OUT}")
 
 
 if __name__ == "__main__":
