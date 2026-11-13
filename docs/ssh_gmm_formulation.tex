@@ -1,0 +1,335 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,enumitem}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{assumption}{Assumption}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{algo}[theorem]{Algorithm}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\N}{\mathcal{N}}
+\newcommand{\I}{\mathcal{I}}
+\newcommand{\Hh}{\mathcal{H}}
+\newcommand{\Vlo}{\underline{V}'}
+\newcommand{\Vhi}{\overline{V}'}
+\renewcommand{\Pr}{\mathbb{P}}
+
+\title{Chance-constrained cascade dispatch under Gaussian-mixture\\ decision-dependent uncertainty:
+formulation and the sequential supporting hyperplane method}
+\author{Supplement to TSTE-00904-2026.R1, Reviewer 2, Comment 2.1(b)}
+\date{Draft, 12 November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We extend the inflow uncertainty model (1)--(5) from a Gaussian to a finite Gaussian mixture, retaining the ARCH-X
+conditional standard deviations and the spatial correlation between units. We derive the joint probability of the
+reformulated chance constraint in closed integral form, its gradient, and its curvature, and show that log-concavity,
+on which the convergence of the sequential supporting hyperplane (SSH) algorithm rests, is inherited by each mixture
+component but not, in general, by the mixture. We give two algorithms: SSH applied to the exact mixture probability,
+convergent under an explicit curvature condition; and SSH applied to a component-wise inner approximation, which is
+convex unconditionally and returns a point feasible for the original constraint. The Bonferroni reformulation is
+extended to the mixture. All results reduce to those of the manuscript when the mixture has one component.
+\end{abstract}
+
+%======================================================================
+\section{Setting and notation}
+%======================================================================
+
+We follow the notation of the manuscript. Units are indexed by $i\in\I=\{1,\dots,n\}$; at hour $t$ the rolling
+horizon is $\Hh_t=\{t,\dots,t+H-1\}$. The decision at a step is $x_t=(u_t,s_t,p_t)$, and $\mathcal F_t^{(0)}=\{x_t:
+A_t x_t\le b_t\}$ denotes the polyhedron defined by the deterministic constraints (6b)--(6g). The mass balance (6b) is
+$v_{i,t}=v_{i,t-1}+\kappa_{\mathrm{af}}(\hat q_{i,t}-u_{i,t}-s_{i,t})$, so that the volume limits in (6h) are equivalent to
+$\Vlo_t\le\hat q_t\le\Vhi_t$ with
+\begin{equation}\label{eq:Vprime}
+\Vlo_t=\tfrac{1}{\kappa_{\mathrm{af}}}\big(\underline V-v_{t-1}\big)+u_t+s_t,\qquad
+\Vhi_t=\tfrac{1}{\kappa_{\mathrm{af}}}\big(\overline V-v_{t-1}\big)+u_t+s_t .
+\end{equation}
+Both are affine in the decision variables; we write $\Vlo_t(x_t)$, $\Vhi_t(x_t)$.
+
+\begin{assumption}[Fixed parameters within a solve]\label{as:fixed}
+At the start of each rolling-horizon solve, the mean forecast $\mu_t$ (2) and the ARCH-X conditional standard
+deviations $\sigma^{\mathrm{DDU}}_{i,t}$ (4c) are evaluated for every $t\in\Hh_t$ and held fixed until the first decision is
+implemented. We write $D_t=\mathrm{diag}(\sigma^{\mathrm{DDU}}_{1,t},\dots,\sigma^{\mathrm{DDU}}_{n,t})$ as in (4b).
+\end{assumption}
+
+%======================================================================
+\section{Gaussian-mixture inflow model}
+%======================================================================
+
+\begin{definition}[Mixture model]\label{def:gmm}
+Let $L\in\mathbb N$, weights $w_\ell>0$ with $\sum_{\ell=1}^L w_\ell=1$, vectors $m_\ell\in\R^n$ and symmetric positive
+definite matrices $C_\ell\in\R^{n\times n}$ satisfy
+\begin{equation}\label{eq:norm}
+\sum_{\ell=1}^L w_\ell m_\ell=0,\qquad
+R:=\sum_{\ell=1}^L w_\ell\big(C_\ell+m_\ell m_\ell^\top\big),\qquad R_{ii}=1\ \ \forall i\in\I .
+\end{equation}
+The standardised forecast error $\zeta_t$ has density $\sum_\ell w_\ell\,\varphi_n(\cdot\,;m_\ell,C_\ell)$, where
+$\varphi_n(\cdot\,;m,C)$ is the $n$-variate normal density, and the inflow is
+\begin{equation}\label{eq:qhat}
+\hat q_t=\mu_t+\xi_t,\qquad \xi_t=D_t\,\zeta_t .
+\end{equation}
+\end{definition}
+
+By \eqref{eq:norm}, $\mathbb E[\xi_t]=0$ and $\mathrm{Cov}(\xi_t)=D_tRD_t=\Sigma_t^{\mathrm{DDU}}$ as in (4a). The decision
+dependence enters only through $D_t$, exactly as in the manuscript, while the shape of the distribution is carried by
+$(w_\ell,m_\ell,C_\ell)$. For $L=1$, \eqref{eq:norm} forces $m_1=0$ and $C_1=R$, and \eqref{eq:qhat} reduces to (5).
+
+\begin{lemma}[Component representation]\label{lem:comp}
+Under Assumption~\ref{as:fixed} and Definition~\ref{def:gmm}, $\hat q_t$ has density
+\[
+f_t(x)=\sum_{\ell=1}^L w_\ell\,\varphi_n\big(x;\mu_{\ell,t},\Sigma_{\ell,t}\big),\qquad
+\mu_{\ell,t}=\mu_t+D_tm_\ell,\quad \Sigma_{\ell,t}=D_tC_\ell D_t .
+\]
+\end{lemma}
+\begin{proof}
+Conditionally on component $\ell$, $\zeta_t\sim\N(m_\ell,C_\ell)$, and the affine map $\zeta\mapsto\mu_t+D_t\zeta$ with
+$D_t$ invertible sends $\N(m_\ell,C_\ell)$ to $\N(\mu_t+D_tm_\ell,\,D_tC_\ell D_t)$. Mixing over $\ell$ gives the result.
+\end{proof}
+
+%======================================================================
+\section{The joint chance constraint}
+%======================================================================
+
+The reformulated chance constraint of the manuscript reads $\Pr\big[\Vlo_t\le\hat q_t\le\Vhi_t\big]\ge1-\varepsilon$.
+
+\begin{proposition}[Joint probability]\label{prop:F}
+For $\Vlo\le\Vhi$,
+\begin{equation}\label{eq:Fgmm}
+F_t\big(\Vlo,\Vhi\big)=\sum_{\ell=1}^L w_\ell\,\Phi_{\ell,t}\big(\Vlo,\Vhi\big),
+\end{equation}
+\begin{equation}\label{eq:Phil}
+\Phi_{\ell,t}\big(\Vlo,\Vhi\big)=\frac{1}{(2\pi)^{n/2}\,|\Sigma_{\ell,t}|^{1/2}}
+\int_{\Vlo_1}^{\Vhi_1}\!\!\cdots\!\int_{\Vlo_n}^{\Vhi_n}
+\exp\!\Big(-\tfrac12\,(y-\mu_{\ell,t})^\top\Sigma_{\ell,t}^{-1}(y-\mu_{\ell,t})\Big)\,dy .
+\end{equation}
+The chance-constrained feasible set at step $t$ is
+$\Omega_t=\big\{x_t\in\mathcal F_t^{(0)}:\ F_t\big(\Vlo_t(x_t),\Vhi_t(x_t)\big)\ge1-\varepsilon\big\}$.
+\end{proposition}
+\begin{proof}
+Integrate the density of Lemma~\ref{lem:comp} over the box $[\Vlo,\Vhi]$ and exchange the finite sum and the integral.
+\end{proof}
+
+Each $\Phi_{\ell,t}$ is an $n$-dimensional Gaussian rectangle probability of the form (8)--(9), evaluated by Genz's
+algorithm; $F_t$ therefore requires $L$ such evaluations, and coincides with (9) when $L=1$. In what follows we write
+$F_t(x_t)$ for $F_t(\Vlo_t(x_t),\Vhi_t(x_t))$ and similarly $\Phi_{\ell,t}(x_t)$.
+
+\begin{lemma}[Regularity and gradient]\label{lem:grad}
+Each $\Phi_{\ell,t}$ is infinitely differentiable on $\{\Vlo<\Vhi\}$, non-increasing in each $\Vlo_i$ and non-decreasing in
+each $\Vhi_i$. For $i\in\I$ and $y\in\R$, let $\varphi^{(i)}_{\ell,t}$ denote the $\N\big(\mu_{\ell,t,i},(\Sigma_{\ell,t})_{ii}\big)$
+density and let $\Phi^{(-i)}_{\ell,t}(\,\cdot\mid y)$ denote the $(n-1)$-dimensional rectangle probability, over the
+coordinates $-i$, of the conditional law
+\[
+\N\Big(\mu_{\ell,t,-i}+\tfrac{(\Sigma_{\ell,t})_{-i,i}}{(\Sigma_{\ell,t})_{ii}}\,(y-\mu_{\ell,t,i}),\ \
+(\Sigma_{\ell,t})_{-i,-i}-\tfrac{(\Sigma_{\ell,t})_{-i,i}(\Sigma_{\ell,t})_{i,-i}}{(\Sigma_{\ell,t})_{ii}}\Big).
+\]
+Then
+\[
+\frac{\partial\Phi_{\ell,t}}{\partial\Vhi_i}=\varphi^{(i)}_{\ell,t}\big(\Vhi_i\big)\,
+\Phi^{(-i)}_{\ell,t}\big(\Vlo_{-i},\Vhi_{-i}\mid\Vhi_i\big),\qquad
+\frac{\partial\Phi_{\ell,t}}{\partial\Vlo_i}=-\varphi^{(i)}_{\ell,t}\big(\Vlo_i\big)\,
+\Phi^{(-i)}_{\ell,t}\big(\Vlo_{-i},\Vhi_{-i}\mid\Vlo_i\big),
+\]
+and, by the chain rule through \eqref{eq:Vprime},
+\begin{equation}\label{eq:gradF}
+\nabla F_t(x_t)=\sum_{\ell=1}^L w_\ell\sum_{i=1}^n\Big(
+\frac{\partial\Phi_{\ell,t}}{\partial\Vhi_i}\,\nabla\Vhi_{i,t}(x_t)
++\frac{\partial\Phi_{\ell,t}}{\partial\Vlo_i}\,\nabla\Vlo_{i,t}(x_t)\Big).
+\end{equation}
+\end{lemma}
+\begin{proof}
+Smoothness and monotonicity follow from \eqref{eq:Phil} because the integrand is smooth and positive. Factor the
+Gaussian density into the marginal of coordinate $i$ and the conditional density of the remaining coordinates, and
+differentiate with respect to the limit of integration in coordinate $i$ (Leibniz rule); the conditional moments are the
+standard Gaussian conditioning formulae.
+\end{proof}
+
+%======================================================================
+\section{Log-concavity}
+%======================================================================
+
+\begin{lemma}[Components]\label{lem:logconc}
+For every $\ell$, $x_t\mapsto\ln\Phi_{\ell,t}(x_t)$ is concave on $\{x_t:\Phi_{\ell,t}(x_t)>0\}$. Consequently, for every
+$\tau\in(0,1)$, the set $\{x_t\in\mathcal F^{(0)}_t:\Phi_{\ell,t}(x_t)\ge\tau\}$ is convex.
+\end{lemma}
+\begin{proof}
+The Gaussian density is log-concave; by Pr\'ekopa's theorem (ref.~[58]), the probability of the box $[\Vlo,\Vhi]$ is
+log-concave in $(\Vlo,\Vhi)$, since
+$\lambda[\Vlo^{1},\Vhi^{1}]+(1-\lambda)[\Vlo^{2},\Vhi^{2}]\subseteq[\lambda\Vlo^{1}+(1-\lambda)\Vlo^{2},\,\lambda\Vhi^{1}+(1-\lambda)\Vhi^{2}]$.
+Composition with the affine map \eqref{eq:Vprime} preserves concavity of the logarithm, and super-level sets of a concave
+function are convex.
+\end{proof}
+
+\begin{proposition}[Curvature of the mixture]\label{prop:curv}
+On $\{x_t:F_t(x_t)>0\}$ let $h_\ell=\ln\Phi_{\ell,t}$, $\rho_\ell=w_\ell\Phi_{\ell,t}/F_t$ and
+$\bar g=\sum_\ell\rho_\ell\nabla h_\ell$. Then
+\begin{equation}\label{eq:curv}
+\nabla^2\ln F_t=\underbrace{\sum_{\ell=1}^L\rho_\ell\,\nabla^2h_\ell}_{\preceq\,0}
+\;+\;\underbrace{\sum_{\ell=1}^L\rho_\ell\,\big(\nabla h_\ell-\bar g\big)\big(\nabla h_\ell-\bar g\big)^{\!\top}}_{\succeq\,0}.
+\end{equation}
+\end{proposition}
+\begin{proof}
+From $F_t=\sum_\ell w_\ell e^{h_\ell}$ we obtain $\nabla F_t=F_t\,\bar g$ and
+$\nabla^2F_t=F_t\sum_\ell\rho_\ell\big(\nabla^2h_\ell+\nabla h_\ell\nabla h_\ell^\top\big)$, hence
+$\nabla^2\ln F_t=\nabla^2F_t/F_t-\bar g\bar g^\top=\sum_\ell\rho_\ell\nabla^2h_\ell+\sum_\ell\rho_\ell\nabla h_\ell\nabla h_\ell^\top-\bar g\bar g^\top$,
+and the last two terms equal the stated weighted covariance. The signs follow from Lemma~\ref{lem:logconc} and $\rho_\ell\ge0$.
+\end{proof}
+
+\begin{corollary}\label{cor:cond}
+Let $\mathcal C_t$ be convex with $\Omega_t\subseteq\mathcal C_t\subseteq\{F_t>0\}$. Then $\ln F_t$ is concave on $\mathcal C_t$,
+and hence $\Omega_t$ is convex, if and only if the matrix in \eqref{eq:curv} is negative semidefinite on $\mathcal C_t$. In
+particular this holds for $L=1$ (the manuscript's case), for which the second term vanishes. For $L\ge2$ the second term
+is non-zero whenever the components' log-gradients differ, and log-concavity of $F_t$, and with it convexity of $\Omega_t$,
+is not implied by Lemma~\ref{lem:logconc}.
+\end{corollary}
+
+%======================================================================
+\section{Sequential supporting hyperplane algorithms}
+%======================================================================
+
+\begin{assumption}[Strict feasibility]\label{as:slater}
+The point $x^s_t$ constructed in (10) satisfies the probabilistic constraint(s) of the algorithm with strict inequality.
+\end{assumption}
+
+\subsection{SSH on the exact mixture probability}
+
+Algorithm~\ref{alg:exact} is the algorithm of Section~III-A of the manuscript with $F$ replaced by \eqref{eq:Fgmm}. The
+cut is written in the form $A x\le b$.
+
+\begin{algo}[SSH with mixture probability]\label{alg:exact}
+\begin{enumerate}[label=\arabic*.,nosep]
+\item \emph{Initialisation.} Solve (6) without (6h) to obtain $x_t^{(0)}$; construct $x_t^s$ by (10); set
+      $(A_t^{(0)},b_t^{(0)})\leftarrow(A_t,b_t)$ and $k\leftarrow0$.
+\item \emph{Refinement.} If $F_t(x_t^{(k)})<1-\varepsilon$:
+  \begin{enumerate}[label=(\alph*),nosep]
+  \item find $\lambda^\star\in(0,1]$ by bisection such that
+        $x_t^{(k,\star)}=(1-\lambda^\star)x_t^{(k)}+\lambda^\star x_t^s$ satisfies $F_t(x_t^{(k,\star)})=1-\varepsilon$;
+  \item evaluate $\nabla F_t(x_t^{(k,\star)})$ by \eqref{eq:gradF} and set
+        \[
+        A_t^{(k+1)}=\begin{bmatrix}A_t^{(k)}\\-\nabla F_t(x_t^{(k,\star)})^\top\end{bmatrix},\qquad
+        b_t^{(k+1)}=\begin{bmatrix}b_t^{(k)}\\-\nabla F_t(x_t^{(k,\star)})^\top x_t^{(k,\star)}\end{bmatrix}.
+        \]
+  \end{enumerate}
+\item Solve $x_t^{(k+1)}=\arg\max\{\text{(6a)}:A_t^{(k+1)}x_t\le b_t^{(k+1)}\}$.
+\item \emph{Termination.} Stop if $\|x_t^{(k+1)}-x_t^{(k)}\|_\infty<\epsilon$; otherwise set $k\leftarrow k+1$ and return to 2.
+\item \emph{DDU update.} Implement $x_t^\star=x_t^{(k+1)}$ and update $D_{t+1}$ by (4c).
+\end{enumerate}
+\end{algo}
+
+\begin{theorem}\label{thm:exact}
+Let Assumptions~\ref{as:fixed}--\ref{as:slater} hold, and suppose there is a convex set $\mathcal C_t$ with
+$\Omega_t\cup\{x^s_t\}\subseteq\mathcal C_t$ on which \eqref{eq:curv} is negative semidefinite. Then every cut generated by
+Algorithm~\ref{alg:exact} satisfies $\nabla F_t(x_t^{(k,\star)})^\top(x_t-x_t^{(k,\star)})\ge0$ for all $x_t\in\Omega_t$, the
+polyhedra satisfy $\Omega_t\subseteq\mathcal F_t^{(k+1)}\subseteq\mathcal F_t^{(k)}$, and the conclusions of Theorem~1 of the
+manuscript hold.
+\end{theorem}
+\begin{proof}
+By Corollary~\ref{cor:cond}, $\psi=\ln F_t$ is concave on $\mathcal C_t$. The function $\lambda\mapsto F_t\big((1-\lambda)x_t^{(k)}+\lambda x_t^s\big)$
+is continuous (Lemma~\ref{lem:grad}), takes a value below $1-\varepsilon$ at $\lambda=0$ and above it at $\lambda=1$
+(Assumption~\ref{as:slater}), so $\lambda^\star$ exists by the intermediate value theorem and $x_t^{(k,\star)}\in\Omega_t$. For
+$x_t\in\Omega_t$, concavity of $\psi$ on the segment $[x_t^{(k,\star)},x_t]\subseteq\mathcal C_t$ gives
+$\psi(x_t)\le\psi(x_t^{(k,\star)})+\nabla\psi(x_t^{(k,\star)})^\top(x_t-x_t^{(k,\star)})$, while
+$\psi(x_t)\ge\ln(1-\varepsilon)=\psi(x_t^{(k,\star)})$. Since $\nabla\psi=\nabla F_t/F_t$ and $F_t(x_t^{(k,\star)})>0$, the cut holds for
+every $x_t\in\Omega_t$; hence $\Omega_t\subseteq\mathcal F_t^{(k+1)}$, and nesting holds by construction. The remainder is Step~3
+of Appendix~B verbatim.
+\end{proof}
+
+\subsection{SSH on a component-wise inner approximation}
+
+When the curvature condition of Theorem~\ref{thm:exact} cannot be established, convexity is recovered by imposing the
+chance constraint component by component.
+
+\begin{proposition}[Inner approximation]\label{prop:inner}
+Let $\varepsilon_\ell\in[0,1]$, $\ell=1,\dots,L$, satisfy $\sum_\ell w_\ell\varepsilon_\ell\le\varepsilon$, and define
+\[
+\Omega_t^{\cap}=\big\{x_t\in\mathcal F_t^{(0)}:\ \Phi_{\ell,t}(x_t)\ge1-\varepsilon_\ell,\ \ \ell=1,\dots,L\big\}.
+\]
+Then $\Omega_t^{\cap}$ is convex and $\Omega_t^{\cap}\subseteq\Omega_t$.
+\end{proposition}
+\begin{proof}
+Convexity: $\Omega_t^\cap$ is the intersection of the polyhedron $\mathcal F_t^{(0)}$ with $L$ sets that are convex by
+Lemma~\ref{lem:logconc} (the constraint is void when $\varepsilon_\ell=1$). Inclusion: for $x_t\in\Omega_t^\cap$,
+$F_t(x_t)=\sum_\ell w_\ell\Phi_{\ell,t}(x_t)\ge\sum_\ell w_\ell(1-\varepsilon_\ell)=1-\sum_\ell w_\ell\varepsilon_\ell\ge1-\varepsilon$.
+\end{proof}
+
+\begin{algo}[SSH with component-wise mixture constraints]\label{alg:inner}
+\begin{enumerate}[label=\arabic*.,nosep]
+\item \emph{Initialisation.} As in Algorithm~\ref{alg:exact}, with Assumption~\ref{as:slater} in the form
+      $\Phi_{\ell,t}(x_t^s)>1-\varepsilon_\ell$ for every $\ell$.
+\item \emph{Refinement.} For each $\ell$ with $\Phi_{\ell,t}(x_t^{(k)})<1-\varepsilon_\ell$:
+  \begin{enumerate}[label=(\alph*),nosep]
+  \item find $\lambda^\star_\ell\in(0,1]$ by bisection such that
+        $x_t^{(k,\ell)}=(1-\lambda^\star_\ell)x_t^{(k)}+\lambda^\star_\ell x_t^s$ satisfies $\Phi_{\ell,t}(x_t^{(k,\ell)})=1-\varepsilon_\ell$;
+  \item append the row $-\nabla\Phi_{\ell,t}(x_t^{(k,\ell)})^\top$ to $A_t^{(k)}$ and the entry
+        $-\nabla\Phi_{\ell,t}(x_t^{(k,\ell)})^\top x_t^{(k,\ell)}$ to $b_t^{(k)}$.
+  \end{enumerate}
+\item Solve the linear program over the updated polyhedron for $x_t^{(k+1)}$.
+\item \emph{Termination} and 5.~\emph{DDU update} as in Algorithm~\ref{alg:exact}.
+\end{enumerate}
+\end{algo}
+
+\begin{theorem}\label{thm:inner}
+Under Assumptions~\ref{as:fixed}--\ref{as:slater}, every cut of Algorithm~\ref{alg:inner} supports $\Omega_t^\cap$, the generated
+polyhedra are nested outer approximations of $\Omega_t^\cap$, and the conclusions of Theorem~1 of the manuscript hold for the
+problem with feasible set $\Omega_t^\cap$. Any point of $\Omega_t^\cap$, in particular the limit returned by the algorithm,
+satisfies the mixture chance constraint $F_t\ge1-\varepsilon$.
+\end{theorem}
+\begin{proof}
+For each $\ell$, $\ln\Phi_{\ell,t}$ is concave (Lemma~\ref{lem:logconc}); the argument of Theorem~\ref{thm:exact} with $F_t$
+replaced by $\Phi_{\ell,t}$ and $1-\varepsilon$ by $1-\varepsilon_\ell$ shows that the cut at $x_t^{(k,\ell)}$ is satisfied by every point of
+$\{\Phi_{\ell,t}\ge1-\varepsilon_\ell\}\supseteq\Omega_t^\cap$. Nesting and finite termination follow as in Appendix~B. The final
+statement is Proposition~\ref{prop:inner}.
+\end{proof}
+
+\begin{remark}
+(i) For $L=1$, Algorithms~\ref{alg:exact} and~\ref{alg:inner} coincide with the manuscript's algorithm.
+(ii) The admissible choice $\varepsilon_\ell=\varepsilon$ for all $\ell$ satisfies $\sum_\ell w_\ell\varepsilon_\ell=\varepsilon$. The conservatism of
+$\Omega_t^\cap$ at a solution $x_t$ is $F_t(x_t)-(1-\varepsilon)=\sum_\ell w_\ell\big(\Phi_{\ell,t}(x_t)-(1-\varepsilon_\ell)\big)+\big(\varepsilon-\sum_\ell w_\ell\varepsilon_\ell\big)\ge0$,
+which vanishes when every component constraint is active and the risk budget is exhausted.
+(iii) The $\varepsilon_\ell$ are fixed in advance: treating them as decision variables would destroy joint convexity, since
+$(x_t,\varepsilon_\ell)\mapsto\ln\Phi_{\ell,t}(x_t)-\ln(1-\varepsilon_\ell)$ is concave in $x_t$ but convex in $\varepsilon_\ell$.
+\end{remark}
+
+%======================================================================
+\section{Bonferroni reformulation}
+%======================================================================
+
+\begin{proposition}\label{prop:bon}
+By Lemma~\ref{lem:comp}, the marginal of $\hat q_{i,t}$ has distribution function
+\[
+\mathsf F_{i,t}(y)=\sum_{\ell=1}^L w_\ell\,\Phi\!\left(\frac{y-\mu_{i,t}-\sigma^{\mathrm{DDU}}_{i,t}m_{\ell,i}}{\sigma^{\mathrm{DDU}}_{i,t}\sqrt{(C_\ell)_{ii}}}\right)
+=G_i\!\left(\frac{y-\mu_{i,t}}{\sigma^{\mathrm{DDU}}_{i,t}}\right),\qquad
+G_i(z)=\sum_{\ell=1}^L w_\ell\,\Phi\!\left(\frac{z-m_{\ell,i}}{\sqrt{(C_\ell)_{ii}}}\right).
+\]
+With $\varepsilon_i^{\mathrm{BON}}=\varepsilon/(2n)$, the individual constraints (16a)--(16b) are equivalent to
+\[
+\Vlo_{i,t}\ \le\ \mu_{i,t}+\sigma^{\mathrm{DDU}}_{i,t}\,G_i^{-1}\!\big(\varepsilon_i^{\mathrm{BON}}\big),\qquad
+\Vhi_{i,t}\ \ge\ \mu_{i,t}+\sigma^{\mathrm{DDU}}_{i,t}\,G_i^{-1}\!\big(1-\varepsilon_i^{\mathrm{BON}}\big),
+\]
+which are linear in $x_t$ and, by (14), imply the joint constraint for every $(w_\ell,m_\ell,C_\ell)$. For $L=1$,
+$G_i^{-1}(1-\varepsilon_i^{\mathrm{BON}})=-G_i^{-1}(\varepsilon_i^{\mathrm{BON}})=\Phi^{-1}(1-\varepsilon_i^{\mathrm{BON}})$, recovering (17).
+\end{proposition}
+\begin{proof}
+$\Pr[\hat q_{i,t}\ge\Vlo_{i,t}]=1-\mathsf F_{i,t}(\Vlo_{i,t})\ge1-\varepsilon^{\mathrm{BON}}_i$ if and only if
+$(\Vlo_{i,t}-\mu_{i,t})/\sigma^{\mathrm{DDU}}_{i,t}\le G_i^{-1}(\varepsilon^{\mathrm{BON}}_i)$, since $G_i$ is continuous and strictly
+increasing; the upper bound is analogous. The joint statement is (14).
+\end{proof}
+
+%======================================================================
+\section{Summary}
+%======================================================================
+
+For the mixture model of Definition~\ref{def:gmm}: the joint probability is the weighted sum \eqref{eq:Fgmm} of $L$
+Gaussian rectangle probabilities and its gradient is \eqref{eq:gradF}; Bonferroni extends with the quantiles of the
+marginal mixtures (Proposition~\ref{prop:bon}); SSH on the exact probability retains the guarantees of Theorem~1 under the
+curvature condition of Corollary~\ref{cor:cond} (Theorem~\ref{thm:exact}); and SSH on the component-wise set
+$\Omega_t^\cap$ retains them unconditionally, at the cost of the conservatism quantified in the Remark (Theorem~\ref{thm:inner}).
+
+\end{document}
