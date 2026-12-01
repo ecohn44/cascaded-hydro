@@ -25,11 +25,7 @@
 %                                 in this panel -- it shows heteroskedasticity
 %                                 only, matching how the uncertainty model is
 %                                 actually used (Gaussian chance constraint).
-%     (d) fig2d_ddu_window        A real 2-week window where DDU's ARCH-X
-%                                 band widens with the JDA ramp and catches
-%                                 the forecast-error spikes that a constant
-%                                 DIU band would flag as violations.
-%     (e) fig5_forecast_error_release  Std. dev. of TDA forecast error vs.
+%     (d) fig5_forecast_error_release  Std. dev. of TDA forecast error vs.
 %                                 effective upstream release (test years):
 %                                 binned empirical points, the constant DIU
 %                                 line, and the smooth ARCH-X-fitted DDU
@@ -49,7 +45,6 @@
 %   Output: figures_out/fig2a_hydrograph.{pdf,png}
 %           figures_out/fig2b_routing.{pdf,png}
 %           figures_out/fig2c_forecast_error.{pdf,png}
-%           figures_out/fig2d_ddu_window.{pdf,png}
 %           figures_out/fig5_forecast_error_release.{pdf,png}
 
 clear; clc;
@@ -411,7 +406,7 @@ end
 % two, so the scale is built to span both -- otherwise the same orange would
 % mean two different numbers across the two panels, or (f)'s end bars would
 % saturate. This probe repeats (f)'s binning and takes only the spread; the
-% bootstrap stays in (f).
+% bootstrap is in make_ddu_figure.m.
 Ep = TDA.E(isT)*CMS;
 edgesP = unique(quantile(Ut, linspace(0,1,12)));  edgesP(1) = edgesP(1) - 1e-6;
 sdProbe = [];
@@ -455,37 +450,6 @@ cb.Box = 'off';
 exportgraphics(f, fullfile(FIGD,'fig2c_forecast_error.pdf'), 'ContentType','vector');
 exportgraphics(f, fullfile(FIGD,'fig2c_forecast_error.png'), 'Resolution', 400);
 fprintf('wrote %s\n', fullfile(FIGD,'fig2c_forecast_error.pdf'));
-
-%% ============================================================ (d) FIGURE
-f  = figure('Units','inches','Position',[1 1 FIGW 2.8],'Color','w');
-ax = axes(f); hold(ax,'on'); grid(ax,'off');
-w0 = datetime(2024,7,10); w1 = datetime(2024,7,24);
-win = TDA.DT >= w0 & TDA.DT <= w1;
-tw = TDA.DT(win); Ew = TDA.E(win)*CMS; sw = TDA.sig(win)*CMS;
-sD = MDL(3).sigma_DIU*CMS; zc = 1.959964;
-
-try
-    fill(ax, [tw; flipud(tw)], [zc*sD*ones(size(tw)); flipud(-zc*sD*ones(size(tw)))], ...
-         DIU_C, 'FaceAlpha',0.18, 'EdgeColor','none', 'DisplayName','DIU');
-catch
-    plot(ax, tw,  zc*sD*ones(size(tw)), ':', 'Color', DIU_C, 'LineWidth',1.5,'DisplayName','DIU');
-    plot(ax, tw, -zc*sD*ones(size(tw)), ':', 'Color', DIU_C, 'LineWidth',1.5, 'HandleVisibility','off');
-end
-plot(ax, tw,  zc*sw, 'Color', DDU_C, 'LineWidth', 1.5, 'HandleVisibility','off');
-plot(ax, tw, -zc*sw, 'Color', DDU_C, 'LineWidth', 1.5, 'DisplayName','DDU');
-plot(ax, tw, Ew, 'Color', INK, 'LineWidth', 1.2, 'DisplayName','Realized Forecast Error');
-
-yline(ax, 0, 'Color', [0.85 0.85 0.85], 'HandleVisibility','off');
-ylabel(ax, 'Forecast Error (m^3/s)');
-xlim(ax, [min(tw), max(tw)]);
-box(ax, 'on');   
-lg = legend(ax, 'Location','southoutside', 'Box','off', 'Orientation','horizontal', ...
-            'FontSize', FS_D);
-styleAxes(ax, FS_D);
-
-exportgraphics(f, fullfile(FIGD,'fig2d_ddu_window.pdf'), 'ContentType','vector');
-exportgraphics(f, fullfile(FIGD,'fig2d_ddu_window.png'), 'Resolution', 400);
-fprintf('wrote %s\n', fullfile(FIGD,'fig2d_ddu_window.pdf'));
 
 %% ============================================================ (e) FIGURE 5
 % Std. dev. of TDA forecast error vs. effective upstream release, test
@@ -554,102 +518,6 @@ styleAxes(ax,FS_5);
 exportgraphics(f, fullfile(FIGD,'fig2e_forecast_error_release.pdf'), 'ContentType','vector');
 exportgraphics(f, fullfile(FIGD,'fig2e_forecast_error_release.png'), 'Resolution', 400);
 fprintf('wrote %s\n', fullfile(FIGD,'fig2e_forecast_error_release.pdf'));
-
-%% =========================================================== (f) FIGURE
-% Std. dev. of TDA forecast error vs. effective upstream release, test
-% years -- the EMPIRICAL spread, binned, as bars with a bootstrap interval.
-%
-% This is the companion to (e) and answers a different question. Panel (e)
-% bins St = TDA.sig, the FITTED ARCH-X sigma, and fits a line through those
-% points; both of its series are the model. This panel bins the standard
-% deviation of the RESIDUALS themselves, which is the quantity the model is
-% supposed to reproduce, so the two can be read against each other.
-%
-% Whiskers are a moving-block bootstrap 95% CI, 2000 resamples of 24 h
-% blocks. Blocks rather than i.i.d. because hourly residuals are
-% autocorrelated and an i.i.d. bootstrap makes the intervals look tighter
-% than they are.
-%
-% It reuses TDA/Ut/isT from panel (c) above -- no second reconstruction, no
-% second copy of the mean model.
-
-rng(20260930);
-
-Ef     = TDA.E(isT)*CMS;                 % signed forecast error, m^3/s
-NBINF  = 11;
-NBOOTF = 2000;
-BLKF   = 24;
-edgesF = unique(quantile(Ut, linspace(0,1,NBINF+1)));
-edgesF(1) = edgesF(1) - 1e-6;
-
-ctrF = []; sdF = []; loF = []; hiF = []; nF = [];
-for b = 1:numel(edgesF)-1
-    sel = Ut >= edgesF(b) & Ut < edgesF(b+1);
-    if nnz(sel) < 100, continue; end
-    xb  = Ef(sel);
-    nblk = floor(numel(xb)/BLKF);
-    Bk   = reshape(xb(1:nblk*BLKF), BLKF, nblk);
-    bsv  = zeros(NBOOTF,1);
-    for kk = 1:NBOOTF
-        bsv(kk) = std(reshape(Bk(:, randi(nblk, nblk, 1)), [], 1));
-    end
-    ctrF(end+1) = mean(Ut(sel));          %#ok<AGROW>
-    nF(end+1)   = nnz(sel);               %#ok<AGROW>
-    sdF(end+1)  = std(xb);                %#ok<AGROW>
-    loF(end+1)  = quantile(bsv, 0.025);   %#ok<AGROW>
-    hiF(end+1)  = quantile(bsv, 0.975);   %#ok<AGROW>
-end
-nbF = numel(ctrF);
-
-BARF = [0.725 0.827 0.902];
-BARE = [0.357 0.486 0.569];
-BLK0 = [0 0 0];
-
-f  = figure('Units','inches','Position',[1 1 FIGW 3.4],'Color','w');
-ax = axes(f); hold(ax,'on'); grid(ax,'off');
-
-% bars carry the SAME orange ramp as panel (c), on the shared scale set there
-hb = bar(ax, 1:nbF, sdF, 0.68, 'FaceColor','flat', 'EdgeColor',BARE, ...
-         'LineWidth',0.7);
-hb.CData = cell2mat(arrayfun(@(v) colorFor(v), sdF(:), 'UniformOutput',false));
-for b = 1:nbF
-    plot(ax,[b b],[loF(b) hiF(b)],'-','Color',BLK0,'LineWidth',0.9);
-    plot(ax,b+[-1 1]*0.12,[loF(b) loF(b)],'-','Color',BLK0,'LineWidth',0.9);
-    plot(ax,b+[-1 1]*0.12,[hiF(b) hiF(b)],'-','Color',BLK0,'LineWidth',0.9);
-end
-
-xlim(ax,[0.4 nbF+0.6]);
-ylim(ax,[0 max(hiF)*1.08]);
-xticks(ax,1:nbF);
-xticklabels(ax, compose('%.1f', ctrF));
-xlabel(ax, 'Upstream Release (10^3 m^3/s)');
-ylabel(ax, 'DDU Standard Deviation (m^3/s)');
-box(ax,'on');
-styleAxes(ax,FS_5);
-ax.XColor = BLK0; ax.YColor = BLK0;
-exportgraphics(f, fullfile(FIGD,'fig2f_sigma_release.pdf'),'ContentType','vector');
-exportgraphics(f, fullfile(FIGD,'fig2f_sigma_release.png'),'Resolution',400);
-fprintf('wrote %s\n', fullfile(FIGD,'fig2f_sigma_release.pdf'));
-
-fprintf('\n U_ctr      n     sigma      boot 95%% CI\n');
-for b = 1:nbF
-    fprintf('%6.1f %6d %8.1f   [%6.1f, %6.1f]\n', ...
-            ctrF(b), nF(b), sdF(b), loF(b), hiF(b));
-end
-
-% ---- contamination check. sigma_DIU for TDA is 220.5 m^3/s, so a residual
-% past ~2000 is an order of magnitude outside the model and is far more
-% likely a reconstruction artefact than hydrology. Print the worst offenders
-% with their timestamps so they can be traced in the raw exports.
-DTt  = TDA.DT(isT);
-[~, ord] = sort(abs(Ef), 'descend');
-fprintf('\nresiduals: n %d   mean %+.2f   sd %.1f   n(|e|>2000) %d\n', ...
-        numel(Ef), mean(Ef), std(Ef), sum(abs(Ef) > 2000));
-fprintf('largest 15 |residual| and when they occur:\n');
-for k = 1:min(15, numel(ord))
-    fprintf('   %s   resid %+9.1f   rel %6.2f\n', ...
-            datestr(DTt(ord(k)), 'yyyy-mm-dd HH:MM'), Ef(ord(k)), Ut(ord(k)));
-end
 
 %% ------------------------------------------------------------- helpers
 function T = mergeOn(T, k)

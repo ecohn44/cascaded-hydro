@@ -1,0 +1,248 @@
+LOG-NORMAL FORECAST ERRORS: CODE IMPLEMENTATION PLAN
+TSTE-00904-2026.R1, Reviewer 2, Comment 2.1
+Draft 17 Nov 2026. Code only. The proof (two-sided) is a separate plan and .tex file.
+Replaces docs/gmm_lognormal_implementation_plan.txt (GMM dropped; GMM work archived).
+
+==============================================================================
+0. SUMMARY
+==============================================================================
+
+Goal: run the existing controller (Bonferroni and SSH) with log-normal forecast errors in
+the existing simulated world, and compare against the published Gaussian runs.
+
+  Error model   How it enters the controller
+  -----------   ------------------------------------------------------------------
+  gauss         unchanged (published)
+  lognormal     each unit's standardised error z_i is a 3-parameter log-normal.
+                It is mapped to a normal score y_i = T_i(z_i) (a log), y ~ N(0, R_y).
+                Bonferroni: closed-form log-normal quantiles.
+                SSH: the existing Gaussian rectangle routine on the transformed bounds
+                T(a), T(b), with the chain rule for the gradient.
+
+Design rules:
+  - Config switch: cfg.ErrorModel = 'gauss' (default) | 'lognormal'.
+  - 'gauss' must reproduce published results bit-for-bit (regression test).
+  - sigma (ARCH-X) is unchanged and still fixed at the start of each rolling-horizon solve.
+    Only the SHAPE of the standardised error changes.
+  - The simulated world is unchanged (decision D12, option A): e = WorldKappa * sigma * zseq.
+  - Both chance-constraint modes stay supported: cfg.ChanceSides = 'lower' (default) and
+    'both'. The code computes a lower and an upper quantile per unit; 'lower' uses only the
+    lower one.
+  - Correlation is a separate switch so shape and correlation can be compared one at a time:
+    cfg.ErrorCorrelation = 'identity' (default; matches the published runs, decision D9) |
+    'fitted' (R_y from the fit).
+  - No general "transformed Gaussian" model: the code supports exactly gauss and lognormal.
+
+Notation (per unit i, standardised error z = residual / sigma_archx):
+  sign_i in {+1,-1}: +1 for right-skewed, -1 for left-skewed (mirrored) fits
+  c_i shift, mu_i and s_i the log-scale mean and standard deviation
+  sign_i = +1:  z = c_i + exp(mu_i + s_i*y),       y ~ N(0,1)
+  sign_i = -1:  z = -(c_i + exp(mu_i - s_i*y)),    y ~ N(0,1)
+  Both forms make T_i increasing, so y and z move in the same direction.
+
+==============================================================================
+1. PREREQUISITES AND DECISIONS (before any code)
+==============================================================================
+
+1.1  D11 revenue signal: decide with advisor before Phase 5 (changes every results table).
+1.2  D12 simulated world: confirm option A (keep conditioned_shocks + scenario bank).
+     Check the bank is heavy-tailed like conditioned_shocks.mat:
+       B = load('data/scenario_bank_WY2024_N10_seed20260920_T8760.mat');
+       kurtosis(B.bank.zseq(:,:,1)) - 3          % expect > 0 (2-4 at JDA/TDA/BON)
+1.3  Fit source. Default: REAL-WORLD ridge24 standardised errors (data/fullyear_ridge24.csv),
+     training years 2018-22. Alternative: the simulation chain (inputs.mat +
+     archx_params.csv), whose errors are near-Gaussian at JDA/TDA/BON. Record in the
+     decision log.
+1.4  Normalisation. The 3-parameter fit does not force mean 0 and variance 1. Decide whether
+     to (a) use the fit as is, so sigma_archx becomes a scale rather than the exact standard
+     deviation, or (b) rescale z by the fitted mean and standard deviation before use.
+     Report the fitted mean and variance per unit either way (2.4).
+1.5  Regression baseline: re-run tests/verifyParity.m and tests/runAllTests.m on the current
+     code and keep the outputs as the reference before editing anything.
+
+==============================================================================
+2. FITTING (Python, fitting/)
+==============================================================================
+
+New script: fitting/fitLognormal.py   (reads data/fullyear_ridge24.csv only)
+
+2.1  Standardised errors. For each hour with all four units present:
+       z_t = (MCN, JDA, TDA, BON)_residual / _sigma_archx       (4-vector)
+     Training years (split == "train") for fitting, test years for checks.
+
+2.2  Per-unit fit. 3-parameter log-normal by profile likelihood with mirroring if
+     skew < 0 (the method already used in residualDistributions.ipynb):
+       sign_i, c_i, mu_i, s_i.
+
+2.3  Normal scores and correlation:
+       T_i(z) = ( ln(z - c_i) - mu_i ) / s_i            sign_i = +1, z > c_i
+              = -( ln(-z - c_i) - mu_i ) / s_i          sign_i = -1, z < -c_i
+       outside the support: T_i = -Inf (sign +1) or +Inf (sign -1)
+       y_t,i = T_i(z_t,i);   R_y = corr(y_t)   (Pearson; check positive definite)
+
+2.4  Quantiles (closed form, no root finding), for each eps in
+     {0.01, 0.05, 0.10, 0.15, 0.20, 0.25} and both ChanceSides settings
+     (tau = eps/n for 'lower', eps/(2n) for 'both'):
+       sign_i = +1:  G_i^{-1}(tau) = c_i + exp(mu_i + s_i * Phi^{-1}(tau))
+       sign_i = -1:  G_i^{-1}(tau) = -( c_i + exp(mu_i + s_i * Phi^{-1}(1 - tau)) )
+       zLow_i  = G_i^{-1}(tau),   zHigh_i = G_i^{-1}(1 - tau)
+     Assert zLow_i < 0 < zHigh_i.
+
+2.5  Save data/err_lognormal.mat: units, sign, c, mu, s (n x 1), R_y (n x n), eps list,
+     zLow and zHigh for 'lower' and for 'both' (n x numel(eps) each), fitted mean and
+     variance per unit, metadata (source file, years). Also data/err_lognormal.csv.
+
+2.6  Checks (print, and keep in fitting/lognormal_report.txt):
+     - fitted sign, c, mu, s per unit; fitted mean and variance vs sample mean and variance;
+     - test-year log-likelihood: gauss vs lognormal (per unit and joint with R_y);
+     - Bonferroni coverage on test years (exceedance per unit and tail vs tau);
+     - R_y next to the empirical residual correlation.
+
+==============================================================================
+3. MATLAB CHANGES (repository root)
+==============================================================================
+
+3.1  dataload.m   (after conditioned_shocks is loaded, ~lines 57-62)
+     - Add C.err = struct('model','gauss').
+     - If cfg.ErrorModel is 'lognormal', load data/err_lognormal.mat into C.err; assert the
+       units order is MCN, JDA, TDA, BON.
+     - If cfg.ErrorCorrelation is 'fitted', set C.Rcorr = C.err.R_y. Otherwise leave C.Rcorr
+       unset, so dispatchSetup keeps R = I exactly as now.
+
+3.2  dispatchSetup.m
+     - Defaults: ErrorModel = 'gauss', ErrorCorrelation = 'identity'.
+     - Lines 199-204 (z from nTails): keep the scalar z and add per-unit vectors
+         gauss:      zLow = -z*ones(1,n);  zHigh =  z*ones(1,n)       (same arithmetic)
+         lognormal:  zLow, zHigh from C.err at cfg.Epsilon and cfg.ChanceSides
+                     (interpolate the saved grid, or recompute with the 2.4 formulas)
+     - MarginRule 'none' | 'robust' | 'scenario' and ChanceMode 'off' (lines 207-280): keep
+       the scalar z (these benchmarks are Gaussian by design). Set zLow = -z, zHigh = z for
+       them so the dispatch code has one path.
+     - Lines 216-220: Rcorr from C.Rcorr when present (already coded); unchanged.
+     - Line 286: probCache = sshProbabilityCache(Rcorr)  ->  sshProbabilityCache(Rcorr, C.err)
+     - Pack (lines 401-402): add D.zLow, D.zHigh, D.err.
+
+3.3  realtimeDispatch.m   (margins, lines 197-253)
+     - Today one value, marginKnown = sum of z*KAF*scale*sg (lines 202, 220, 231), is used for
+       both storage rows. Accumulate two values in the same loops:
+         marginLow  = marginLow  + (-zLow(i)) * KAF*scale*sg
+         marginHigh = marginHigh +   zHigh(i) * KAF*scale*sg
+       (DIU / Kappa = 0 branch, line 202: marginLow = -zLow(i)*KAF*sqrt(k)*sigDIU(i);
+        marginHigh likewise.)
+     - Rows (lines 249-253):
+         bub(b+RLO) = -C.qLow(tk,i)  - marginLow
+         bub(b+RHI) =  C.qHigh(tk,i) - marginHigh       ('both' only; 'lower' unchanged)
+     - Crossing test (lines 237-241): nominalMargin split the same way into low and high.
+     - sdConst / sdCoeff: unchanged.
+     - Read zLow, zHigh from ctx (line 69: z = ctx.z). For 'gauss', -zLow = zHigh = z, so every
+       number is identical (regression test).
+
+3.4  realtimeSimulation.m
+     - Line 70: also unpack D.zLow, D.zHigh, D.err; line 248: ctx.zLow, ctx.zHigh.
+     - sshCtx (lines 340-354): add 'err', D.err. Nothing else changes; chance_upper (line 845)
+       already sets the upper limit to +Inf for 'lower'.
+     - World (line 646): e = WorldKappa * sigmaWorld * C.zseq(t,i)  -> UNCHANGED.
+     - Reliability scoring (realised epsilon, IVI) is distribution-free: unchanged.
+
+3.5  functions/sshProbabilityCache.m
+     - Signature: cache = sshProbabilityCache(Rcorr, err)   (numPoints moves to 3rd argument).
+     - gauss: unchanged.
+     - lognormal: the existing Gaussian cache for Rcorr (identity shortcut or Cholesky +
+       lattice) plus cache.ln = struct(sign, c, mu, s).
+
+3.6  functions/sshProbability.m   (the core change)
+     Today: a = (qLow - V)./sd, b = (qHigh - V)./sd (lines 48-49), then the Gaussian
+     rectangle probability (lines 52-57) and the analytic gradient (lines 66-97).
+     - gauss: unchanged.
+     - lognormal:
+         at = T(a), bt = T(b)    elementwise per unit (2.3; -Inf/+Inf allowed)
+         phi = the existing Gaussian routine on (at, bt) with the same cache
+       Gradient by the chain rule. The existing code forms, per unit,
+         gV  = [ f(a) CA - f(b) CB ] ./ sd,     gSd = [ a f(a) CA - b f(b) CB ] ./ sd
+       Replace f(a) by f(at) .* T'(a) and f(b) by f(bt) .* T'(b) in both lines (the leading
+       a and b in gSd stay untransformed, since da/dsd = -a/sd), and compute the
+       conditionals CA, CB on the transformed bounds (at, bt):
+         T'(z) = 1 / ( s_i * (z - c_i) )      sign_i = +1, z > c_i
+               = 1 / ( s_i * (-z - c_i) )     sign_i = -1, z < -c_i
+               = 0                            outside the support (that bound cannot bind)
+       Keep phi in [0,1]; keep the invalid-rectangle handling; strain unchanged.
+     - Modelling note (for the paper): at look-ahead step k the code standardises the
+       STORAGE error by the accumulated sd (sdConst) and applies the fitted shape to it. This
+       is exact at k = 1; for k > 1 it is an approximation (a sum of log-normal errors is not
+       log-normal).
+
+3.7  applySSHNative.m, functions/findSlater.m
+     - No change. The boundary point, cuts, Slater search, dominance guard and Bonferroni
+       fallback all call sshProbability and use the Bonferroni model built in 3.3, so they
+       pick up the log-normal probability and margins automatically.
+
+3.8  runSweep.m, functions/sweepRunOne.m, reproduce/*.m, collectResults.m
+     - New parameters 'ErrorModel' (default 'gauss') and 'ErrorCorrelation'
+       (default 'identity'), passed into cfg in sweepRunOne (line 16).
+     - Put them in the run Tag (e.g. BPA_LN_TH0000400, BPA_LNR_TH0000400 for fitted R_y) so
+       results/runs/ keeps separate folders.
+     - collectResults.m: ErrorModel and ErrorCorrelation columns.
+
+3.9  Not changed: scenarioMargin.m, the robust benchmark, forecastError.m,
+     archx_params.csv, inputs.mat, price files.
+
+==============================================================================
+4. TESTS (before any production run)
+==============================================================================
+
+4.1  Regression: ErrorModel = 'gauss' reproduces tests/reference/s01_e050_DDU_k100_BON.mat
+     and tests/verifyParity.m bit-for-bit, for ChanceSides 'lower' and 'both'.
+4.2  Probability: for random (a, b) and both ErrorCorrelation settings, phi from
+     sshProbability vs a 1e6-draw Monte Carlo from the fitted log-normal (within MC error).
+4.3  Gradient: analytic gV and gSd vs central finite differences, including bounds outside
+     the support.
+4.4  Quantiles: P[z < zLow_i] = tau and P[z > zHigh_i] = tau by Monte Carlo.
+4.5  Smoke test: tests/smokeTestFullYear.m for 168 h with each ErrorModel, BON and SSH, both
+     ChanceSides; confirm SSH converges (iteration counts, no fallback) and record solve
+     times.
+4.6  Concavity diagnostic (supports the separate proof plan; whether it is needed depends on
+     the fitted signs and on that plan): along random segments between boundary points of
+     {phi >= 1 - eps}, check that ln phi lies above the chord, and that every SSH cut is
+     satisfied by sampled feasible points. Report violation rate and largest violation per
+     eps in fitting/lognormal_report.txt. Run it for both ChanceSides.
+
+==============================================================================
+5. PRODUCTION RUNS (minimal set)
+==============================================================================
+
+Same settings as the published headline runs (theta = 400, WY2024, paired scenario bank,
+SigmaModel archx, Kappa = 1), changing only cfg.ErrorModel (and ErrorCorrelation where
+stated):
+
+5.1  Epsilon grid {0.01, 0.05, 0.10, 0.15, 0.20, 0.25} x {BON, SSH}, lognormal, identity
+     correlation, DDU only (DIU optional), all scenarios in the bank -> new Table IV rows.
+5.2  Same grid at eps = 0.05 only with ErrorCorrelation = 'fitted' (effect of R_y).
+5.3  Benchmark row at eps = 0.05 (Table V format): chance-constrained (DDU) with lognormal.
+5.4  Reliability-target-met hours (Fig. 8 style) for lognormal vs gauss.
+Metrics: generation, IVI, revenue, penalty, realised joint reliability (share of hours
+meeting 1 - eps), solve time.
+
+==============================================================================
+6. BOOKKEEPING
+==============================================================================
+
+6.1  docs/revision_decision_log.md: record 1.3, 1.4, the fitted signs, the 4.6 result, and
+     that GMM was dropped (update D7, D10, D14).
+6.2  README.md and results/tables/PROVENANCE.md: describe ErrorModel, ErrorCorrelation,
+     data/err_lognormal.mat and fitting/fitLognormal.py.
+6.3  docs/requirements.txt: scipy (for the fit and the Monte Carlo checks).
+
+==============================================================================
+7. ORDER OF WORK AND ROUGH EFFORT
+==============================================================================
+
+  Step                                   Depends on       Effort
+  1.1-1.5 prerequisites                  advisor          short
+  2.x     fit, quantiles, report         1.3, 1.4         0.5 day
+  3.1-3.4 load, margins, plumbing        2.x              0.5 day
+  3.5-3.6 sshProbability (lognormal)     2.x              0.5-1 day
+  3.8     sweep parameters, tags         3.x              short
+  4.x     tests and diagnostic           3.x              1 day
+  5.x     production runs                4.x, 1.1         compute-bound (the SSH grid was
+                                                          13-16 h for gauss; lognormal adds
+                                                          only elementwise transforms)
