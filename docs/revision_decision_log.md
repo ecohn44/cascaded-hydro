@@ -2,7 +2,7 @@
 
 Working document. Tracks what was checked, what was decided, and what is still open.
 Status keys: ✅ decided · ⏳ open · ⚠️ needs attention.
-Last updated: 12 Nov 2026.
+Last updated: 7 Dec 2026.
 
 ---
 
@@ -36,11 +36,11 @@ Bridge (agreed framing): Section II shows decision-dependent uncertainty exists 
 | # | Decision | Status | Notes |
 |---|---|---|---|
 | D1 | Keep the mean forecast as past inflow + upstream release (eq. 2) | ✅ | |
-| D2 | Two chains kept separate; simulation results not rerun to unify them | ✅ | revisit only if advisor asks |
+| D2 | Two chains kept separate; simulation results not rerun to unify them | superseded | R2 revision now prioritizes paper/code consistency |
 | D3 | Table II stays paper-form; TDA τ corrected 3 → 2 in the paper | ✅ | code always used 2 |
 | D4 | Fig. 1 and Table III cov95 use ridge24 (real-world) | ✅ | cov95 unchanged at 3 decimals |
-| D5 | Table III ω, α, γ remain the simulation parameters (`archx_params.csv`) | ✅ | combined γ = γ_release + γ_ramp kept for simplicity |
-| D6 | `archx_params.csv`, `inputs.mat` untouched | ✅ | |
+| D5 | Table III ω, α, γ remain the old simulation parameters | superseded | replaced by the validated native 6 h release-only candidate |
+| D6 | `archx_params.csv`, `inputs.mat` untouched | superseded | `archx_params.csv` promoted on the revision branch; `inputs.mat` remains untouched |
 | D7 | Candidate distributions: Normal (benchmark), 3-parameter log-normal, Gaussian mixture | ✅ | per postdoc |
 | D8 | Mixture uses K = 2 | ✅ (pending advisor) | BIC prefers 3–4 on pooled data, but K = 3 adds ≤ 0.02 test log-lik per hour; K = 2 captures nearly all of the gain over the Normal |
 | D9 | Correlation R = I in the controller this round | ✅ | real-world residual correlations (0.13–0.56) reported as a limitation |
@@ -49,6 +49,10 @@ Bridge (agreed framing): Section II shows decision-dependent uncertainty exists 
 | D12 | Which distribution the simulated "world" uses | ⏳ | see §6 |
 | D13 | Correlation must be kept in the SSH proof (no R = I simplification for the final claim) | ✅ | σ fixed at the start of each rolling-horizon solve |
 | D14 | GMM enters SSH as a **joint** 4-dam mixture (F = Σ w_k · Genz_k), not per-dam margins + Gaussian copula | ✅ | copula route fails the convexity condition for our fits; see `docs/ssh_gmm_formulation.tex` |
+| D15 | ARCH-X conditions on upstream release level only; no release-ramp covariate | ✅ | matches manuscript Eq. (4c) and the validated candidate fit |
+| D16 | Promote the native 6 h release-only variance parameters on the revision branch before rerunning results | ✅ integration | Python and MATLAB Tier 1 pass; 48 h Gurobi DIU/DDU smoke passes. The 6 h-fit/hourly-dispatch approximation remains to be assessed before paper-result reruns. |
+| D17 | Do not use linear interpolation to create an hourly fitting sample | ✅ | It produces artificial persistence (R² 0.999-1.000), sigma near 1.35 kcfs, and greatly attenuated release dependence. |
+| D18 | Apply the native 6 h release-only fit at each hourly simulation step | ✅ | Deliberate approximation chosen to remain close to the manuscript; do not add interpolation or a separate uncertainty clock. |
 
 ---
 
@@ -117,9 +121,10 @@ Why A is not a "no difference" result: the existing world's tail quantiles (±2.
 
 | File | Role |
 |---|---|
-| `fitting/fitInflowFullYear.py` | real-world chain; writes `data/fullyear_params.csv`, `fullyear_ridge24.csv`, `fullyear_paperform.csv` |
-| `fitting/residualDistributions.ipynb` | per-bin distribution fits (real-world) |
-| `fitting/sshDistributionCheck.ipynb` | standardised fits (both chains + world), SSH log-concavity check, multipliers |
-| `data/archx_params.csv`, `data/inputs.mat` | simulation chain (unchanged) |
+| `fitting/fitInflow.py` | sole maintained inflow fitter; writes active ARCH-X parameters and compact validation artifacts |
+| `fitting/individualDistributions.ipynb` | individual residual-distribution analysis |
+| `fitting/jointDistributions.ipynb` | joint residual-distribution analysis |
+| `data/archx_params.csv` | active release-only ARCH-X parameters |
+| `data/inputs.mat` | existing hourly simulation inputs; unchanged in this fitting step |
 | `data/conditioned_shocks.mat`, `data/scenario_bank_*.mat` | simulation world |
 | `docs/ssh_gmm_formulation.tex/.pdf` | what is proven for SSH under non-Gaussian errors; explicit joint-GMM SSH formulation |

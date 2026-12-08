@@ -5,30 +5,10 @@
 % Risk attitude of the DDU controller: sweep kappa at the
 %                 finalised operating point.
 %
-%   What kappa does (realtimeSimulation.m ~line 72):
-%       gammaModel = cfg.Kappa * gammaData
-%       DDU:  gamma = gammaModel
-%             sig0  = max(sigDIU - gamma*meanDu, 0.2*sigDIU)
-%   so kappa steepens the ramp-sensitive slope while HOLDING the fitted
-%   conditional standard deviation at the mean ramp. It is a pure SHAPE
-%   parameter: how much of the variance the controller attributes to
-%   ramping rather than to baseline. Average conservatism does not move.
-%
-%   The realised world is untouched (realtimeSimulation.m ~line 611 uses gammaData,
-%   never gammaModel), so every kappa faces the identical inflow shocks.
-%   This is the controlled comparison -- Test 1 in
-%   claude/RESULTS_kappa_scaling_tests.md -- not the level handicap.
-%
-%   WHY THE GRID STOPS AT 1.50. The sig0 clamp binds when
-%       kappa > 0.8 * sigDIU / (gammaData*meanDu)
-%   Evaluated on the WY2024 fit:
-%       MCN 16.69   JDA 8.28   TDA 1.52   BON 6.22
-%   The Dalles is the binding unit at kappa = 1.52, because 52.6% of its
-%   sigma is already ramp-attributed (5-13% at the other three). Past that
-%   point TDA's sig0 sits on the floor and further kappa RAISES its total
-%   sigma instead of redistributing it, so the sweep silently turns into
-%   "more conservative at TDA" and stops measuring risk attitude. Do not
-%   extend the grid above 1.5 without re-deriving that bound.
+%   Kappa multiplies the fitted upstream-release term in the release-only
+%   ARCH-X variance. The intercept is rebalanced at mean normalized release,
+%   so kappa changes decision responsiveness without changing its mean level.
+%   The realized world is unchanged, so every kappa faces paired shocks.
 %
 %   kappa = 0 is not in the grid because runSweep already emits the DIU
 %   job at kappa 0 for every (scenario, epsilon), and realtimeSimulation takes the
@@ -70,7 +50,7 @@ fprintf('tag %s | theta %d | eps %.3f | kappa %s\n', ...
 % WorldKappa stays at 1: the environment must not move with the controller.
 base = { ...
     'Horizon',24, 'Year',2024, ...
-    'SigmaModel','archx', 'PowerModel','mccormick', ...
+    'PowerModel','mccormick', ...
     'ChanceMode','on', 'ChanceSides','lower', ...
     'TrackSide','both', 'TrackBand',0, 'FloorPct',0.20, ...
     'PriceMode','bpa', 'PriceFlatten',0, ...

@@ -27,17 +27,16 @@ function out = realtimeSimulation(C, policy, cfg)
 %
 % cfg.Epsilon is the joint chance-constraint risk tolerance allocated
 % equally across the two storage limits and four projects at each step.
-% cfg.Kappa scales the fitted ramp-dependent term in the DDU chance
+% cfg.Kappa scales the fitted release-dependent term in the DDU chance
 % constraints. It does not change the realized inflow path. Kappa=0
 % removes decision dependence and Kappa=1 uses the fitted relationship.
 %
 % Covariance within a rolling step (paper Sec. IV, eq. 6c and Theorem 1).
 % Sigma_t is FIXED within each rolling solve and is identical for BON and
-% SSH. Past upstream ramps enter at their implemented values. Upstream
-% ramps that fall inside the look-ahead are predicted from this policy's
-% previous rolling plan (shifted one hour), which is data at time t, not a
-% decision variable. Decision dependence propagates from step to step
-% through the implemented releases. This keeps the joint chance set
+% SSH. Upstream release levels inside the look-ahead are taken from this
+% policy's previous rolling plan (shifted one hour), which is data at time t,
+% not a decision variable. Decision dependence propagates from step to step
+% through implemented releases. This keeps the joint chance set
 % convex (log-concave Gaussian CDF, fixed Sigma), so the SSH cuts are
 % valid and the Bonferroni set is contained in the SSH set from the same
 % state.
@@ -65,8 +64,7 @@ RPW=D.RPW; RMIN=D.RMIN; MC1=D.MC1; MC2=D.MC2;
 MC3=D.MC3; MC4=D.MC4;
 Aeq=D.Aeq; Aub0=D.Aub0; lb=D.lb; ub=D.ub;
 varNames=D.varNames; rowNames=D.rowNames;
-sigEval=D.sigEval; sigDIU=D.sigDIU; sigDIUdata=D.sigDIUdata; gammaData=D.gammaData;
-meanDu=D.meanDu; useArchX=D.useArchX; AX=D.AX; Rcorr=D.Rcorr;
+sigEval=D.sigEval; sigDIU=D.sigDIU; AX=D.AX; Rcorr=D.Rcorr;
 probCache=D.probCache; z=D.z;
 cfg=D.cfg; solutionMethod=D.solutionMethod; marginRule=D.marginRule; lowerOnly=D.lowerOnly;
 trackBelow=D.trackBelow;
@@ -76,8 +74,8 @@ clear D
 %% 2. Simulation state and diagnostic series
 V=zeros(T,n); U=zeros(T,n); Spill=zeros(T,n); Power=zeros(T,n);
 Head=zeros(T,n); Qhist=nan(T,n); LocalReal=zeros(T,n); McGap=zeros(T,n);
-% Total-inflow diagnostics (recording only; Reviewer 2.1c). Raw is before the
-% storage projection below, Real is what the reservoir actually receives.
+% Total-inflow diagnostics (recording only; Reviewer 2.1c). The paper-form
+% Gaussian draw is used directly, so Raw and Real are intentionally equal.
 TotalRaw=zeros(T,n); TotalReal=zeros(T,n); RoutedReal=zeros(T,n);
 MinReleaseShortfall=zeros(T,n); EmergencyUsed=false(T,1);
 EmergencyForecastWater=zeros(T,1); EmergencyForecastRelease=zeros(T,1);
@@ -94,10 +92,19 @@ for i=1:n
     p=C.sys(i);
     uprev(i)=min(max(C.outObs(1,i),p.umin),p.umax);
 end
-Qprev=C.outObs(1,:); localPrev=C.local(1,:); cumDev=zeros(1,n);
-% Previous rolling plan of outflow (release+spill, flow units, the same
-% quantity as the implemented du used for known ramps), used only to predict
-% upstream ramps inside the look-ahead. No plan exists before hour 1.
+Qprev=C.outObs(1,:);
+totalPrev=zeros(1,n);
+for i=1:n
+    if i==1
+        routed0=C.routedExo(1);
+    else
+        routed0=C.outObs(1,C.upstream(i));
+    end
+    totalPrev(i)=C.local(1,i)+routed0;
+end
+% Previous rolling plan of outflow (release+spill, flow units), used to
+% provide fixed upstream release levels inside the look-ahead. No plan exists
+% before hour 1.
 PrevPlanRel=repmat(Qprev(:),1,H);
 BonStepFeasible=true(T,1); SSHStepFeasible=true(T,1); CrossingAny=false(T,1);
 % First-hour (implemented-hour) versions of the same feasibility flags.
@@ -247,6 +254,7 @@ ctx.nnzRows = nnzRows;
 ctx.nvar = nvar;
 ctx.sigDIU = sigDIU;
 ctx.sigEval = sigEval;
+ctx.AX = AX;
 ctx.ub = ub;
 ctx.z = z;
 ctx.C = C;
@@ -292,7 +300,7 @@ for t=1:T
     S.Vprev = Vprev;
     S.uprev = uprev;
     S.Qprev = Qprev;
-    S.localPrev = localPrev;
+    S.totalPrev = totalPrev;
     S.lastResid2 = lastResid2;
     S.CrossingFirst = CrossingFirst;
     S.CrossingAny = CrossingAny;
@@ -550,7 +558,7 @@ for t=1:T
         ProbeBonFeasible(t)=BonStepFeasible(t);
         ProbeBonObj(t)=obj'*x;
     end
-    % Store this plan's releases to predict next hour's look-ahead ramps.
+    % Store this plan's releases as fixed look-ahead release levels next hour.
     for ii=1:n
         for kk=1:H
             PrevPlanRel(ii,kk)=(x(ix(ii,kk,REL))+x(ix(ii,kk,SPL)))/KAF;
@@ -609,58 +617,30 @@ for t=1:T
     for i=1:n
         j=C.upstream(i);
         if i==1
-            routed=C.routedExo(t);
-        elseif C.lag(i)==0
-            routed=Qnow(j);
-        else
-            tt=t0-C.lag(i);
-            if tt>=0 && isfinite(Qhist(tt+1,j))
-                routed=Qhist(tt+1,j);
-            else
-                routed=Qprev(j);
-            end
-        end
-        if i==1
-            a=max(t0-C.lag(i),0)+1;
-            b=max(t0-C.lag(i)-1,0)+1;
-            du=abs(C.upReleaseExo(a)-C.upReleaseExo(b));
+            a=max(t0-AX.tau(i),0)+1;
             uLevW=C.upReleaseExo(a);
-        elseif C.lag(i)==0
-            du=abs(Qnow(j)-known_out(j,t0-1));
+        elseif AX.tau(i)==0
             uLevW=Qnow(j);
         else
-            tt=t0-C.lag(i);
-            du=abs(known_out(j,tt)-known_out(j,tt-1));
+            tt=t0-AX.tau(i);
             uLevW=known_out(j,tt);
         end
 
         % Keep the testing environment fixed across kappa values. Kappa
         % changes the uncertainty represented by the DDU optimizer, not
         % the common realized shock path used to compare policies.
-        if useArchX
-            v=AX.omega(i)+AX.alpha(i)*lastResid2(i) ...
-                +AX.gu(i)*max((uLevW-AX.umin(i))/AX.urng(i),0) ...
-                +AX.gr(i)*max((du-AX.rmin(i))/AX.rrng(i),0);
-            sigmaWorld=min(max(sqrt(max(v,1e-12)),0.2*AX.sbar(i)),3.0*AX.sbar(i));
-        else
-            sigmaWorld=max(sigDIUdata(i)+gammaData(i)*(du-meanDu(i)), ...
-                0.2*sigDIUdata(i));
-        end
+        v=AX.omega(i)+AX.alpha(i)*lastResid2(i) ...
+            +AX.gu(i)*max((uLevW-AX.umin(i))/AX.urng(i),0);
+        sigmaWorld=min(max(sqrt(max(v,1e-12)),0.2*AX.sbar(i)),3.0*AX.sbar(i));
         e=cfg.WorldKappa*sigmaWorld*C.zseq(t,i);
-        rawLocal=C.ar(i,1)+C.ar(i,2)*localPrev(i)+e-cumDev(i)/168;
+        rawTotal=AX.a0(i)+AX.a1(i)*totalPrev(i)+AX.b1(i)*uLevW+e;
         lastResid2(i)=e^2;   % seed for the ARCH term at the next solve
-        minimumFeasibleLocal=-routed-Vprev(i)/KAF;
-        localReal=max(rawLocal,minimumFeasibleLocal);
-        projectionKaf=(localReal-rawLocal)*KAF;
-        projectedInflowKaf=projectedInflowKaf+projectionKaf;
-        projectedInflowHours=projectedInflowHours+(projectionKaf>1e-8);
-        cumDev(i)=cumDev(i)+localReal-C.local(t,i);
-        LocalReal(t,i)=localReal;
-        RoutedReal(t,i)=routed;
-        TotalRaw(t,i)=rawLocal+routed;     % total inflow before the projection
-        TotalReal(t,i)=localReal+routed;   % total inflow after the projection
+        TotalRaw(t,i)=rawTotal;
+        TotalReal(t,i)=rawTotal;
+        RoutedReal(t,i)=uLevW;
+        LocalReal(t,i)=rawTotal-uLevW;
 
-        Vi=Vprev(i)+(localReal+routed)*KAF-uImpl(i)-sImpl(i);
+        Vi=Vprev(i)+rawTotal*KAF-uImpl(i)-sImpl(i);
         p=C.sys(i);
         uFloor=max(p.umin,uprev(i)-abs(p.rr_dn))*KAF;   % rr_dn is stored NEGATIVE;
         % without abs() this floor lands ABOVE the current release and the
@@ -715,7 +695,7 @@ for t=1:T
 
     U(t,:)=uImpl/KAF; Spill(t,:)=sImpl/KAF;
     Power(t,:)=pImpl; Qhist(t,:)=Qnow;
-    Vprev=V(t,:); Qprev=Qhist(t,:); localPrev=LocalReal(t,:);
+    Vprev=V(t,:); Qprev=Qhist(t,:); totalPrev=TotalReal(t,:);
     % The next rolling solve must enforce ramping from the release that was
     % physically implemented after recourse, not the pre-recourse plan.
     uprev=uImpl/KAF;

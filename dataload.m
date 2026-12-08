@@ -90,11 +90,10 @@ T = 8760;
 %   fb0, fb_slope  forebay elevation, affine in storage      ft, ft/kaf
 %   tw_a, tw_b     tailwater elevation, affine in outflow    ft, ft/kcfs
 %
-% The input file also carries v0, W and sigma, which this controller never
+% The input file also carries v0, W, sigma, and legacy binned-error fields,
+% which this controller never
 % reads: initial storage comes from C.obs(1,:), and the forecast-error scale
-% comes from C.sigMid / C.sigSd or from data/archx_params.csv. They are
-% carried through untouched rather than dropped, so nothing downstream loses
-% access to them.
+% comes from data/archx_params.csv.
 %
 % unitFields is a REQUIREMENT, not the full contents. Every name on it must be
 % present, so a renamed field stops the run here with the unit named instead
@@ -131,7 +130,7 @@ end
 %% 5. Per-unit hourly series, reference and envelope
 C.ref = zeros(T,n); C.qLow = zeros(T,n); C.qHigh = zeros(T,n);
 C.obs = zeros(T,n); C.local = zeros(T,n); C.outObs = zeros(T,n);
-C.ar = zeros(n,3); C.sigMid = zeros(n,8); C.sigSd = zeros(n,8);
+C.ar = zeros(n,3);
 C.R = zeros(1,n);
 availableYears = double(S.years(:)');
 trainingYears = availableYears(availableYears ~= year);
@@ -152,8 +151,6 @@ for i = 1:n
     C.local(:,i) = col(S.(sprintf('%s_%d_local',u,year)));
     C.outObs(:,i) = col(S.(sprintf('%s_%d_out_obs',u,year)));
     C.ar(i,:) = reshape(S.(sprintf('%s_%d_ar',u,year)),1,[]);
-    C.sigMid(i,:) = reshape(S.(sprintf('%s_%d_sig_du_mid',u,year)),1,[]);
-    C.sigSd(i,:) = reshape(S.(sprintf('%s_%d_sig_du_sd',u,year)),1,[]);
     C.R(i) = project.R;
 end
 %% 6. Clip the envelope, then the exogenous series and prices

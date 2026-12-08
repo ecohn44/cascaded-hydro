@@ -94,15 +94,14 @@ prov{end+1} = { ...
 %% 2. Fitted conditional-variance coefficients
 % Paper Table III. These are controller inputs rather than run outputs, so
 % the file is the fit itself. Two columns are added: the paper reports omega
-% and gamma SCALED BY THE UNCONDITIONAL VARIANCE, and reports one gamma that
-% is the sum of the two exogenous coefficients. Without those columns the
+% and gamma SCALED BY THE UNCONDITIONAL VARIANCE. Without those columns the
 % file cannot be read against the table.
 af = fullfile(ROOT,'data','archx_params.csv');
 if isfile(af)
     A = readtable(af);
     s2 = A.sigma_DIU.^2;
     A.omega_norm = A.omega ./ s2;
-    A.gamma_norm = (A.gamma_release + A.gamma_ramp) ./ s2;
+    A.gamma_norm = A.gamma_release ./ s2;
     writetable(A, fullfile(OUT,'table_archx_fits.csv'));
     made{end+1} = 'table_archx_fits.csv';
     fprintf('  table_archx_fits.csv         %d rows\n', height(A));
@@ -118,20 +117,17 @@ if isfile(af)
      '| `unit` | project: MCN, JDA, TDA, BON, in cascade order |'
      '| `omega`, `alpha` | constant and ARCH terms, in kcfs^2 and dimensionless |'
      '| `beta` | GARCH persistence; identically zero in every fit, so the variance is ARCH-X rather than GARCH-X |'
-     '| `gamma_release`, `gamma_ramp` | coefficients on the upstream release and its ramp |'
+     '| `gamma_release` | coefficient on the upstream release level |'
      '| `sigma_DIU` | unconditional residual standard deviation, which is the constant the DIU framework uses |'
-     '| `release_min`, `release_range`, `ramp_min`, `ramp_range` | min-max normalisation of the two exogenous predictors |'
-     '| `n` | observations the fit was estimated on |'
+     '| `release_min`, `release_range` | min-max normalisation of upstream release |'
+     '| `n_train`, `n_test` | observations used for estimation and holdout validation |'
      '| `omega_norm`, `gamma_norm` | the same fit in the manuscript''s scaling, added here |'
      ''
      'Source: `data/archx_params.csv`, read verbatim and extended with the'
      'two scaled columns below. This is a calibrated input distributed with'
-     'the repository, estimated on the full eight-year record with no'
-     'train/test split -- 70,080 hourly observations per project, which is'
-     'the sample size the manuscript states. The estimation code is not part'
-     'of this release, so nothing here refits it. `docs/fitting.md` gives the'
-     'estimator and the normalisation, and relates these columns to the'
-     'published table.'
+     'the repository. It is fitted at the native six-hour inflow timestamps'
+     'using water years 2018--22 and validated on 2023--25. The reproducible'
+     'estimator is `fitting/fitInflow.py`.'
      ''
      '### Reading this against Table III'
      ''
@@ -141,14 +137,12 @@ if isfile(af)
      ''
      '```'
      'omega_paper = omega / sigma_DIU^2'
-     'gamma_paper = (gamma_release + gamma_ramp) / sigma_DIU^2'
+     'gamma_paper = gamma_release / sigma_DIU^2'
      'alpha_paper = alpha                      (already dimensionless)'
      '```'
      ''
-     'Those are the `omega_norm` and `gamma_norm` columns. The two exogenous'
-     'predictors are min-max normalised onto the same scale before entering'
-     'the variance, so summing their coefficients loses nothing. MCN heads'
-     'the cascade and has no upstream decision, so both are zero there by'
+     'Those are the `omega_norm` and `gamma_norm` columns. MCN heads'
+     'the cascade and has no upstream decision, so gamma is zero there by'
      'construction.'};
 end
 

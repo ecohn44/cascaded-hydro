@@ -90,7 +90,6 @@ for f = perUnitT
            f{1}, size(C.(f{1}),2), n0);
 end
 assert(size(C.ar,1)    == n0, 'ar must be %d x 3', n0);
-assert(size(C.sigMid,1)== n0 && size(C.sigSd,1) == n0, 'sigMid/sigSd must be %d x 8', n0);
 assert(numel(C.R)      == n0, 'R must have %d entries', n0);
 assert(numel(C.sys)    == n0, 'sys must have %d entries', n0);
 
@@ -126,8 +125,6 @@ Ct.outObs = repmat(C.outObs, 1, m);
 Ct.R      = repmat(C.R(:)',  1, m);
 
 Ct.ar     = repmat(C.ar,     m, 1);
-Ct.sigMid = repmat(C.sigMid, m, 1);
-Ct.sigSd  = repmat(C.sigSd,  m, 1);
 
 Ct.local  = repmat(C.local,  1, m);
 meanLocal = mean(C.local, 1, 'omitnan');

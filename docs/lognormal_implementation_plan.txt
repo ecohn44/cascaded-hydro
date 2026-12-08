@@ -211,7 +211,7 @@ New script: fitting/fitLognormal.py   (reads data/fullyear_ridge24.csv only)
 ==============================================================================
 
 Same settings as the published headline runs (theta = 400, WY2024, paired scenario bank,
-SigmaModel archx, Kappa = 1), changing only cfg.ErrorModel (and ErrorCorrelation where
+release-only ARCH-X, Kappa = 1), changing only cfg.ErrorModel (and ErrorCorrelation where
 stated):
 
 5.1  Epsilon grid {0.01, 0.05, 0.10, 0.15, 0.20, 0.25} x {BON, SSH}, lognormal, identity

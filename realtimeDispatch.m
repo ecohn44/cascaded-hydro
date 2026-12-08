@@ -7,7 +7,7 @@ function [bonModel, B] = realtimeDispatch(t, S, ctx)
 %
 % Inputs:
 %   t         - hour index within the water year, 1..T
-%   S         - per-hour state: Vprev, uprev, Qprev, localPrev, lastResid2,
+%   S         - per-hour state: Vprev, uprev, Qprev, totalPrev, lastResid2,
 %               CrossingFirst, CrossingAny
 %   ctx       - everything fixed for the whole run: the case C, the
 %               configuration, the static constraint rows, the variable
@@ -57,7 +57,7 @@ Vprev = S.Vprev;
 cfg = ctx.cfg;
 lastResid2 = S.lastResid2;
 lb = ctx.lb;
-localPrev = S.localPrev;
+totalPrev = S.totalPrev;
 lowerOnly = ctx.lowerOnly;
 mcc = ctx.mcc;
 n = ctx.n;
@@ -67,6 +67,7 @@ sigDIU = ctx.sigDIU;
 sigEval = ctx.sigEval;
 ub = ctx.ub;
 z = ctx.z;
+AX = ctx.AX;
 
 
 C = ctx.C;
@@ -103,12 +104,24 @@ trackBelow = ctx.trackBelow;
 % separated from the hour loop. The indentation is from that file and is kept
 % deliberately: it is what made the move checkable line by line.
     t0=t-1;
-    locHat=zeros(n,H);
+    inflowConst=zeros(n,H);
     for i=1:n
-        x=localPrev(i);
+        x=totalPrev(i);
         for k=1:H
-            x=C.ar(i,1)+C.ar(i,2)*x;
-            locHat(i,k)=x;
+            src=(k-1)-AX.tau(i);
+            if i==1
+                if src<0
+                    uKnown=C.upReleaseExo(max(t0+src,0)+1);
+                else
+                    uKnown=0;
+                end
+            elseif src<0
+                uKnown=known_out(C.upstream(i),t0+src);
+            else
+                uKnown=0;
+            end
+            x=AX.a0(i)+AX.a1(i)*x+AX.b1(i)*uKnown;
+            inflowConst(i,k)=x;
         end
     end
 
@@ -165,18 +178,7 @@ trackBelow = ctx.trackBelow;
             end
 
             j=C.upstream(i);
-            if i==1
-                routedKnown=C.routedExo(tk);
-            elseif k0-C.lag(i)<0
-                if C.lag(i)>0
-                    routedKnown=known_out(j,t0+k0-C.lag(i));
-                else
-                    routedKnown=0;
-                end
-            else
-                routedKnown=0;
-            end
-            beq(r)=(k==1)*Vprev(i)+(locHat(i,k)+routedKnown)*KAF;
+            beq(r)=(k==1)*Vprev(i)+inflowConst(i,k)*KAF;
             obj(ix(i,k,POW))=-lmp(tk);
             obj(ix(i,k,SPL))=C.spillPenalty;
             obj(ix(i,k,TRK))=cfg.Theta/p.R;
@@ -204,30 +206,23 @@ trackBelow = ctx.trackBelow;
             else
                 s2prev=lastResid2(i);           % ARCH seed: last observed e^2
                 for jj=0:k0
-                    src=jj-C.lag(i);
+                    src=jj-AX.tau(i);
                     if j==0 || src<0
                         if i==1
-                            tt=min(t0+jj-C.lag(i),T-1);
-                            du=abs(C.upReleaseExo(max(tt,0)+1) ...
-                                -C.upReleaseExo(max(tt-1,0)+1));
+                            tt=min(t0+jj-AX.tau(i),T-1);
                             uLev=C.upReleaseExo(max(tt,0)+1);
                         else
                             tt=t0+src;
-                            du=abs(known_out(j,tt)-known_out(j,tt-1));
                             uLev=known_out(j,tt);
                         end
-                        [sg,s2prev]=sigEval(i,uLev,du,s2prev);
+                        [sg,s2prev]=sigEval(i,uLev,s2prev);
                         marginKnown=marginKnown+z*KAF*scale*sg;
                         sdConst(i,k)=sdConst(i,k)+KAF*scale*sg;
                     else
-                        % Planned upstream ramp inside the look-ahead:
-                        % predicted from the previous rolling plan shifted
-                        % one hour (fixed data at time t). Look-ahead index
-                        % m=src+1 is real hour t+src; the previous plan
-                        % stored hour t-1+kk in column kk.
+                        % Fixed upstream release level from the preceding
+                        % rolling plan, shifted one hour.
                         mLook=src+1;
-                        duPred=abs(plan_release(j,mLook)-plan_release(j,mLook-1));
-                        [sg,s2prev]=sigEval(i,plan_release(j,mLook),duPred,s2prev);
+                        [sg,s2prev]=sigEval(i,plan_release(j,mLook),s2prev);
                         marginKnown=marginKnown+z*KAF*scale*sg;
                         sdConst(i,k)=sdConst(i,k)+KAF*scale*sg;
                     end

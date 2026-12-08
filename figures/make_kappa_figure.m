@@ -7,31 +7,18 @@
 %   reused: the fitted coefficients in the four-project model are 0.087
 %   (MCN), 0.189 (JDA), 0.601 (TDA) and 0.185 (BON), one to twenty times
 %   larger. The sweep is therefore over kappa, the multiplier on the fitted
-%   ramp-dependent slope, with kappa = 1 the fitted model.
+%   release-dependent slope, with kappa = 1 the fitted model.
 %
-%   WHAT KAPPA IS. dispatchSetup.m sets gammaModel = cfg.Kappa*gammaData and
-%   then rebalances the intercept, sig0 = max(sigDIU - gamma*meanDu,
-%   0.2*sigDIU), so the fitted conditional standard deviation AT THE MEAN
-%   RAMP is preserved. Kappa is a pure SHAPE parameter -- how much variance
-%   the controller attributes to ramping rather than to baseline -- not a
-%   conservatism dial. The realised world never moves with it: the shock
-%   path is built from gammaData, never gammaModel. That is why both panels
-%   can improve at once, and it is worth saying in the text, because a
-%   reviewer will ask why more caution is free.
+%   WHAT KAPPA IS. It multiplies the fitted upstream-release term while the
+%   intercept is rebalanced at mean normalized release. The realized world
+%   never moves with it, so the comparison remains paired.
 %
 %   KAPPA = 0 IS THE DIU CONTROL. dispatchSetup takes the identical arithmetic
 %   path at Kappa = 0, so the leftmost point of each panel is the
 %   decision-independent policy: generation increase is zero by
 %   construction and IVI is the DIU level. Say so in the caption.
 %
-%   THE GRID STOPS AT 1.5. The sig0 clamp binds when
-%       kappa > 0.8*sigDIU/(gammaData*meanDu)
-%   which on the WY2024 fit is 16.69 (MCN), 8.28 (JDA), 6.22 (BON) and
-%   1.52 (TDA). The Dalles binds first because 52.6% of its variance is
-%   already ramp-attributed against 5-13% elsewhere. Past 1.52 its
-%   intercept sits on the floor and further kappa RAISES its total sigma
-%   instead of redistributing it, so the sweep stops measuring risk
-%   attitude. Do not extend the grid without re-deriving that bound.
+%   The established grid stops at 1.5 and is retained for manuscript parity.
 %
 %   Each point is the mean over the four inflow scenarios, and generation
 %   is differenced against each scenario's OWN kappa = 0 run, so the

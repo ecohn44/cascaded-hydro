@@ -62,9 +62,10 @@ Loads one water year and constructs its storage envelope. Published runs call
 `dataload(root, 2024, 0.20, 7)`.
 
 `C` holds the unit parameters as a struct array `C.sys(i)`, the cascade
-topology `C.upstream` and travel lags `C.lag`, the hourly storage reference
-and envelope, observed storage and outflow, the fitted AR and variance terms,
-and prices.
+topology `C.upstream`, the hourly storage reference and envelope, observed
+storage and outflow, shocks, and prices. The active fitted inflow mean,
+travel lags and variance terms are loaded together from
+`data/archx_params.csv` by `dispatchSetup`.
 
 `dataload` is not folded into `dispatchSetup`. It is called once and the
 resulting `C` is sliced across a `parfor` of hundreds of jobs, whereas the
@@ -146,11 +147,10 @@ in section 8 of `dispatchSetup` and reused every hour. The head terms, the
 ramp-reachable bounds and the chance margin depend on the current state and
 are rebuilt per hour in `realtimeDispatch`.
 
-The mass balance routes upstream water with the per-unit travel lag in
-`C.lag`, which reaches 12 hours at McNary. The upstream contribution at
-look-ahead index `k` is taken from source index `k-1-lag`; where that index is
-negative the water is already in transit and is read from the implemented
-history instead.
+The mass balance uses the fitted total-inflow forecast directly. Its mean
+recursion includes upstream total outflow at the fitted project travel lag;
+past outflows come from implemented history and in-horizon outflows enter as
+decision-variable coefficients. No second routed-water term is added.
 
 ### 3.3 Margin rule
 
@@ -180,19 +180,23 @@ The conditional standard deviation of the inflow error:
 
 ```
 sigma^2 = omega_i(kappa) + alpha_i * e^2_{i,m-1}
-          + kappa * ( gu_i * ut_j + gr_i * |dut_j| )
+          + kappa * gamma_i * ut_j
 ```
 
-`ut_j` and `|dut_j|` are the release level and ramp of the upstream project
-`j`, min–max normalised over the estimation range and clipped at zero. Within
+`ut_j` is the release level of upstream project `j`, min–max normalised over
+the estimation range and clipped at zero. Within
 the look-ahead `e^2` is unobserved for `m >= 2` and is replaced by the
 preceding conditional variance, following the standard multi-step recursion.
 
-Upstream ramps falling inside the look-ahead are predicted from the preceding
+The coefficients are estimated from native six-hour inflow and evaluated at
+every hourly simulation step. This deliberate approximation avoids creating
+artificial hourly observations by interpolation.
+
+Upstream release levels inside the look-ahead are taken from the preceding
 rolling plan, shifted one hour. That plan is data at time `t` rather than a
 decision variable, which preserves convexity of the chance set and validity
-of the supporting cuts. Decision dependence still propagates between steps
-through the implemented releases.
+of the supporting cuts. Decision dependence propagates between steps through
+the implemented releases.
 
 Two scaling parameters are distinct:
 
@@ -203,10 +207,10 @@ Two scaling parameters are distinct:
 
 The DIU arm is evaluated inside the DDU world: the realised error follows the
 fitted decision-dependent law in both arms, evaluated at each controller's own
-implemented ramps. The DIU arm is exposed to the dependence without modelling
+implemented releases. The DIU arm is exposed to the dependence without modelling
 it.
 
-Tier 1 asserts that at `Kappa = 0` the release level and ramp change sigma by
+Tier 1 asserts that at `Kappa = 0` the release level changes sigma by
 exactly zero, and that at `Kappa = 1` they do not. Were the parameter to stop
 acting as a control, every DDU-against-DIU comparison would be confounded
 without raising an error.
@@ -249,7 +253,7 @@ Predicted storage carries an accumulated standard deviation, and the lower
 bound is displaced by `z` times it:
 
 ```matlab
-sdConst(i,k) = KAF*sqrt(k)*sigDIU(i) + <ramp-dependent terms>
+sdConst(i,k) = KAF*sqrt(k)*sigDIU(i) + <release-dependent terms>
 marginKnown  = z * sdConst(i,k)
 ```
 

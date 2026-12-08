@@ -41,7 +41,6 @@ addParameter(p,'Theta',0);
 addParameter(p,'TrackBand',0);
 addParameter(p,'TrackSide','both');   % 'both' or 'below'
 addParameter(p,'PriceMode','flat');   % 'flat', 'hourly', or 'bpa'
-addParameter(p,'SigmaModel','binned'); % 'binned' (as-run) or 'archx'
 addParameter(p,'PriceFlatten',0);     % 0 = TOU as-is, 1 = flat; compresses toward the mean
 addParameter(p,'PriceNoiseSigma',0);  % log-sd of the real-time price departure (0 = off)
 addParameter(p,'PriceNoiseRho',0.80); % hour-to-hour persistence of that departure

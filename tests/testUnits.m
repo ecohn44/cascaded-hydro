@@ -171,32 +171,32 @@ function t_forecastClip()
     omgK = [1 1 1 1];
     sfloor = 2.0; sceil = 3.0;
     % Huge drivers must still land on the ceiling.
-    [sg, s2] = forecastError(1, 1e6, 1e6, 1e6, AX, omgK, 1, 1, sfloor, sceil);
+    [sg, s2] = forecastError(1, 1e6, 1e6, AX, omgK, 1, 1, sfloor, sceil);
     assert(abs(sg - sceil) < 1e-12, 'sg = %.6f, expected the ceiling %.6f', sg, sceil);
     assert(abs(s2 - sceil^2) < 1e-10, 's2 must be the CLIPPED variance');
     % Zero drivers must still land on the floor.
-    [sg, s2] = forecastError(1, -1e6, -1e6, 0, AX, omgK, 1, 1, sfloor, sceil);
+    [sg, s2] = forecastError(1, -1e6, 0, AX, omgK, 1, 1, sfloor, sceil);
     assert(abs(sg - sfloor) < 1e-12, 'sg = %.6f, expected the floor %.6f', sg, sfloor);
     assert(abs(s2 - sfloor^2) < 1e-10, 's2 must be the CLIPPED variance');
 end
 
 
 function t_forecastKappaZero()
-% kappa = 0 is the decision-INdependent control. The release level and the
-% ramp must then make no difference at all; if they do, the DIU arm is not a
+% kappa = 0 is the decision-INdependent control. The release level must then
+% make no difference at all; if it does, the DIU arm is not a
 % control and every DDU-vs-DIU comparison in the paper is confounded.
     AX = fakeAX();
     omgK = [4 4 4 4];
     lo = 1e-6; hi = 1e6;      % wide floor/ceiling so nothing is clipped
-    [a, ~] = forecastError(1,   0,   0, 0.5, AX, omgK, 0, 1, lo, hi);
-    [b, ~] = forecastError(1, 150,  80, 0.5, AX, omgK, 0, 1, lo, hi);
+    [a, ~] = forecastError(1,   0, 0.5, AX, omgK, 0, 1, lo, hi);
+    [b, ~] = forecastError(1, 150, 0.5, AX, omgK, 0, 1, lo, hi);
     assert(abs(a - b) < 1e-12, ...
         'kappa = 0 still responds to the decision: %.12f vs %.12f', a, b);
     % With kappa = 1 the same change MUST move sigma, or the test above is
     % passing for the wrong reason.
-    [c, ~] = forecastError(1,   0,   0, 0.5, AX, omgK, 1, 1, lo, hi);
-    [d, ~] = forecastError(1, 150,  80, 0.5, AX, omgK, 1, 1, lo, hi);
-    assert(d > c + 1e-9, 'kappa = 1 should raise sigma with release and ramp');
+    [c, ~] = forecastError(1,   0, 0.5, AX, omgK, 1, 1, lo, hi);
+    [d, ~] = forecastError(1, 150, 0.5, AX, omgK, 1, 1, lo, hi);
+    assert(d > c + 1e-9, 'kappa = 1 should raise sigma with release');
 end
 
 
@@ -350,10 +350,7 @@ function AX = fakeAX()
 % is refreshed.
     AX.umin  = zeros(1,4);
     AX.urng  = 100*ones(1,4);
-    AX.rmin  = zeros(1,4);
-    AX.rrng  =  50*ones(1,4);
     AX.alpha = 0.25*ones(1,4);
     AX.gu    = 1.00*ones(1,4);
-    AX.gr    = 2.00*ones(1,4);
     AX.sbar  = 9.00*ones(1,4);
 end

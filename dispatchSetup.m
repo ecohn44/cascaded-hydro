@@ -93,106 +93,53 @@ ix = @(i,k,v) ((i-1)*H + (k-1))*NV + v;
 nvar = n*H*NV;
 
 %% 3. Forecast-error model
-% Fit sigma(|du|) = intercept + slope*|du|.
-sig0fit = zeros(1,n); gammaData = zeros(1,n); meanDu = zeros(1,n);
-for i = 1:n
-    fit = polyfit(C.sigMid(i,:), C.sigSd(i,:), 1);
-    gammaData(i) = max(fit(1),0);
-    sig0fit(i) = max(fit(2),0.05*mean(C.sigSd(i,:)));
-    meanDu(i) = mean(C.sigMid(i,:));
-end
-sigDIU = sig0fit + gammaData.*meanDu;
-
-% ---------------------------------------------------------------------------
-% ARCH-X conditional variance (cfg.SigmaModel = 'binned' default | 'archx').
-% 'binned' reproduces every earlier result bit-for-bit.
+% Release-only ARCH-X conditional variance.
 %   sigma^2_{i,m} = omega_i(kappa) + alpha_i e^2_{i,m-1}
-%                   + kappa*( gu_i*ut_{j} + gr_i*|dut_{j}| )
-% with ut, |dut| the upstream release level and ramp, min-max normalised on
-% the estimation range. Inside the look-ahead e^2 is unknown for m>=2, so the
+%                   + kappa*gu_i*ut_{j}
+% with ut the upstream release level, min-max normalised on the estimation
+% range. Inside the look-ahead e^2 is unknown for m>=2, so the
 % standard multi-step recursion replaces it with sigma^2_{m-1}.
-if ~isfield(cfg,'SigmaModel'), cfg.SigmaModel='binned'; end
-useArchX = strcmpi(cfg.SigmaModel,'archx');
 AX = struct();
-if useArchX
-    % This file sits at the repository root, so one fileparts reaches it.
-    axFile = fullfile(fileparts(mfilename('fullpath')), ...
-        'data','archx_params.csv');
-    Tax = readtable(axFile);
-    Tax.unit = string(Tax.unit);
-    AX.omega=zeros(1,n); AX.alpha=zeros(1,n); AX.gu=zeros(1,n); AX.gr=zeros(1,n);
-    AX.umin=zeros(1,n);  AX.urng=ones(1,n);   AX.rmin=zeros(1,n); AX.rrng=ones(1,n);
-    AX.sbar=zeros(1,n);  AX.ubar=zeros(1,n);  AX.dbar=zeros(1,n);
-    for i=1:n
-        % archx_params.csv carries only the four real projects, while
-        % tileCase names replicas MCN_2, JDA_2 and so on. Strip a trailing
-        % _<digits> so a replica inherits its base unit's fitted parameters.
-        % Inert for the four real units, which carry no suffix. Without this
-        % the lookup returns an empty row and the assignment below fails with
-        % "left and right sides have a different number of elements".
-        baseUnit = regexprep(C.units{i}, '_\d+$', '');
-        r = Tax(Tax.unit==string(baseUnit),:);
-        assert(height(r) == 1, 'dispatchSetup:noArchXRow', ...
-            ['data/archx_params.csv has %d rows for "%s" (unit "%s"); ' ...
-             'expected exactly 1.'], height(r), baseUnit, C.units{i});
-        AX.omega(i)=r.omega;  AX.alpha(i)=r.alpha;
-        AX.gu(i)=r.gamma_release; AX.gr(i)=r.gamma_ramp;
-        AX.umin(i)=r.release_min; AX.urng(i)=max(r.release_range,eps);
-        AX.rmin(i)=r.ramp_min;    AX.rrng(i)=max(r.ramp_range,eps);
-        AX.sbar(i)=r.sigma_DIU;
-        % mean normalised operating point, for the kappa-invariance intercept
-        if i==1, up=C.upReleaseExo(1:T); else, up=C.outObs(1:T,i-1); end
-        AX.ubar(i)=mean(max((up-AX.umin(i))/AX.urng(i),0));
-        AX.dbar(i)=mean(max((abs([0;diff(up)])-AX.rmin(i))/AX.rrng(i),0));
-    end
-    % DIU carries the UNCONDITIONAL residual s.d.
-    sigDIU = AX.sbar;
+axFile = fullfile(fileparts(mfilename('fullpath')), 'data','archx_params.csv');
+Tax = readtable(axFile); Tax.unit = string(Tax.unit);
+AX.a0=zeros(1,n); AX.a1=zeros(1,n); AX.b1=zeros(1,n); AX.tau=zeros(1,n);
+AX.omega=zeros(1,n); AX.alpha=zeros(1,n); AX.gu=zeros(1,n);
+AX.umin=zeros(1,n); AX.urng=ones(1,n);
+AX.sbar=zeros(1,n); AX.ubar=zeros(1,n);
+for i=1:n
+    % Replicas made by tileCase inherit their base project's parameters.
+    baseUnit = regexprep(C.units{i}, '_\d+$', '');
+    r = Tax(Tax.unit==string(baseUnit),:);
+    assert(height(r) == 1, 'dispatchSetup:noArchXRow', ...
+        'data/archx_params.csv has %d rows for "%s"; expected 1.', ...
+        height(r), baseUnit);
+    AX.a0(i)=r.a0; AX.a1(i)=r.a1; AX.b1(i)=r.b1;
+    AX.tau(i)=r.travel_lag_hours;
+    AX.omega(i)=r.omega; AX.alpha(i)=r.alpha; AX.gu(i)=r.gamma_release;
+    AX.umin(i)=r.release_min; AX.urng(i)=max(r.release_range,eps);
+    AX.sbar(i)=r.sigma_DIU;
+    if i==1, up=C.upReleaseExo(1:T); else, up=C.outObs(1:T,i-1); end
+    AX.ubar(i)=mean(max((up-AX.umin(i))/AX.urng(i),0));
 end
+sigDIU = AX.sbar;
 
 %% 4. Belief knobs: Kappa, PolicyKappa, and the sigma evaluator
-% Frozen copy of the fitted level. The realized world is ALWAYS built from
-% these data values, never from the policy-side quantities below, so the
-% belief knobs (Kappa, PolicyKappa) cannot move the testing environment.
-% Mirrors sig_diu_data in Ning's dispatch_lookahead.py.
-sigDIUdata = sigDIU;
-
-% Kappa changes only the ramp-sensitive component and preserves the
-% fitted conditional standard deviation at the mean ramp when possible.
-gammaModel = cfg.Kappa*gammaData;
-if strcmpi(policy,'DDU')
-    gamma = gammaModel;
-    sig0 = max(sigDIU-gamma.*meanDu,0.2*sigDIU);
-else
-    gamma = zeros(1,n);
-    sig0 = sigDIU;
-end
-
-% PolicyKappa: scales the WHOLE sigma the optimizer assumes (level and ramp
-% term together), the belief-side twin of WorldKappa. PolicyKappa = WorldKappa
+% PolicyKappa scales the whole sigma the optimizer assumes, the belief-side
+% twin of WorldKappa. PolicyKappa = WorldKappa
 % is an operator who knows the forecast is k times more uncertain than fitted;
 % PolicyKappa = 1 is one who does not. Matches k_policy in Ning's code.
 if ~isfield(cfg,'PolicyKappa'), cfg.PolicyKappa=1; end
 if cfg.PolicyKappa~=1
     sigDIU = cfg.PolicyKappa*sigDIU;
-    sig0   = cfg.PolicyKappa*sig0;
-    gamma  = cfg.PolicyKappa*gamma;
 end
 
 % Conditional s.d. used everywhere below.
-%   sigEval(i,uLev,duRamp,s2prev) -> [sigma, sigma^2]
-% 'binned' ignores uLev and s2prev and returns the affine ramp model, so the
-% call sites are identical in both modes.
+%   sigEval(i,uLev,s2prev) -> [sigma, sigma^2]
 sigCeil = 3.0*sigDIU;                     % ceiling, mirroring the 0.2*sigDIU floor
-if useArchX
-    kap = cfg.Kappa; if strcmpi(policy,'DIU'), kap = 0; end
-    omgK = AX.omega + (1-kap)*(AX.gu.*AX.ubar + AX.gr.*AX.dbar);
-    omgK = max(omgK, 1e-6);
-    sigEval = @(i,uLev,duR,s2p) forecastError(i,uLev,duR,s2p,AX,omgK,kap, ...
-        cfg.PolicyKappa,0.2*sigDIU(i),sigCeil(i));
-else
-    sigEval = @(i,uLev,duR,s2p) deal(sig0(i)+gamma(i)*duR, ...
-        (sig0(i)+gamma(i)*duR)^2);
-end
+kap = cfg.Kappa; if strcmpi(policy,'DIU'), kap = 0; end
+omgK = max(AX.omega + (1-kap)*(AX.gu.*AX.ubar), 1e-6);
+sigEval = @(i,uLev,s2p) forecastError(i,uLev,s2p,AX,omgK,kap, ...
+    cfg.PolicyKappa,0.2*sigDIU(i),sigCeil(i));
 
 %% 5. Safety multiplier and the inflow-error correlation
 % Bonferroni quantile for upper/lower limits at all four projects.
@@ -301,6 +248,10 @@ if mcc
 end
 for i = 1:n
     p = C.sys(i);
+    % Coefficients of planned upstream outflow in the fitted total-inflow
+    % recursion. Constants (the lagged observed inflow and any upstream
+    % outflow before this horizon) are supplied in realtimeDispatch.
+    qPlanCoeff=zeros(H,H);
     for k = 1:H
         r=(i-1)*H+k; b=(r-1)*NR;
         rowNames{r}=sprintf('balance_%s_h%02d',C.units{i},k);
@@ -318,10 +269,19 @@ for i = 1:n
         % Emergency forecast-water correction enters as additional supply.
         Aeq(r,ix(i,k,WDEF))=-1;
         if k>1, Aeq(r,ix(i,k-1,VOL))=-1; end
-        j=C.upstream(i); src=(k-1)-C.lag(i);
+        j=C.upstream(i);
+        if k>1
+            qPlanCoeff(k,:)=AX.a1(i)*qPlanCoeff(k-1,:);
+        end
+        src=(k-1)-AX.tau(i);
         if j>0 && src>=0
-            Aeq(r,ix(j,src+1,REL))=-1;
-            Aeq(r,ix(j,src+1,SPL))=-1;
+            qPlanCoeff(k,src+1)=qPlanCoeff(k,src+1)+AX.b1(i);
+        end
+        if j>0
+            for m=find(qPlanCoeff(k,:)~=0)
+                Aeq(r,ix(j,m,REL))=Aeq(r,ix(j,m,REL))-qPlanCoeff(k,m);
+                Aeq(r,ix(j,m,SPL))=Aeq(r,ix(j,m,SPL))-qPlanCoeff(k,m);
+            end
         end
 
         Aub0(b+RPW,ix(i,k,POW))=1;
@@ -397,8 +357,7 @@ D.Aeq=Aeq; D.Aub0=Aub0; D.lb=lb; D.ub=ub;
 D.varNames=varNames; D.rowNames=rowNames;
 
 % forecast-error model, correlation and the safety multiplier
-D.sigEval=sigEval; D.sigDIU=sigDIU; D.sigDIUdata=sigDIUdata; D.gammaData=gammaData;
-D.meanDu=meanDu; D.useArchX=useArchX; D.AX=AX; D.Rcorr=Rcorr;
+D.sigEval=sigEval; D.sigDIU=sigDIU; D.AX=AX; D.Rcorr=Rcorr;
 D.probCache=probCache; D.z=z;
 
 % resolved switches; cfg comes back because every default is filled in above
