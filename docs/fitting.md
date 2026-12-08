@@ -67,7 +67,8 @@ mu(i,t) = a0(i) + a1(i) * q(i,t-1)
 ```
 
 `O(j,t-tau(i))` is the lagged total outflow of the upstream project. McNary
-has `b1=0`. The fitted coefficients describe total inflow, so the simulator
+has `b1=0` and its `a0,a1` are estimated from the same native six-hour
+record. The fitted coefficients describe total inflow, so the simulator
 places `mu` directly in the water balance; it does not also add routed water.
 The native six-hour coefficients are evaluated once per hourly controller
 step, as selected for the revision workflow.
@@ -81,6 +82,11 @@ e(i,t) = q(i,t) - mu(i,t)
 and sections 3 to 5 model its variance. The active `a0`, `a1`, `b1` and
 `tau` values are exported with the variance coefficients in
 `data/archx_params.csv`.
+
+MCN is the exogenous observed headwater boundary in the realized simulation.
+Its fitted mean is used by the rolling forecast, re-anchored to the latest
+observed MCN inflow each hour; scenario shocks are not accumulated into its
+realized path.
 
 ---
 
@@ -192,7 +198,7 @@ of the unconditional variance.
 
 | Project | `omega/sigmabar^2` | `alpha` | `gamma/sigmabar^2` |
 |---|---|---|---|
-| MCN | 0.884 | 0.115 | 0.000 |
+| MCN | 0.885 | 0.113 | 0.000 |
 | JDA | 0.588 | 0.199 | 0.913 |
 | TDA | 0.441 | 0.195 | 1.585 |
 | BON | 0.612 | 0.174 | 0.954 |

@@ -7,7 +7,8 @@ scripts.  The selected model is deliberately small:
 * response: the source inflow series at its native six-hour timestamps;
 * mean: own inflow at the preceding six-hour observation plus upstream
   release at the paper's 10/2/4-hour travel lag;
-* variance: ARCH-X with one upstream-release covariate and no ramp term;
+* variance: ARCH(1) for the exogenous MCN boundary; release-only ARCH-X for
+  the three downstream projects, with no ramp term;
 * estimation: water years 2018--22; holdout validation: 2023--25.
 
 Run from the repository root:
@@ -216,8 +217,17 @@ def fit_all(
         own_lag = data.groupby("season_year")[f"{unit}_inflow"].shift(1)
         if unit == "mcn":
             release = pd.Series(0.0, index=data.index)
-            prediction = own_lag
-            a0, a1, b1 = 0.0, 1.0, 0.0
+            design = pd.DataFrame({"own_lag": own_lag})
+            valid = design.notna().all(axis=1) & target.notna()
+            train = valid & data["season_year"].isin(TRAIN_YEARS)
+            mean_model = LinearRegression().fit(design.loc[train], target.loc[train])
+            prediction = pd.Series(np.nan, index=data.index)
+            prediction.loc[valid] = np.maximum(
+                0.0, mean_model.predict(design.loc[valid])
+            )
+            a0 = float(mean_model.intercept_)
+            a1 = float(mean_model.coef_[0])
+            b1 = 0.0
         else:
             release = data[f"{unit}_up_release"]
             design = pd.DataFrame({"own_lag": own_lag, "release": release})

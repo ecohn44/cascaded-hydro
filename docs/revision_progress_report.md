@@ -48,6 +48,7 @@ revision due **3 January 2027**.
 | R22 | 7 Dec | Ready | Configure the existing headline runner for the revision comparison. | `reproduce/headlineGrid.m` now runs only the paper's chosen theta=400 under tag `BPA_HL2_R2_TH0000400`, resumes safely, and writes `headline_ssh_comparison.csv` against the original SSH headline metrics, including negative raw/real total-inflow counts and the minimum raw inflow. |
 | R23 | 8 Dec | Failed gate | Full-year revision headline completed 96/96 jobs. | Energy changes by at most 0.054% and revenue by 0.157%, but SSH lower IVI falls 78-90% and curtailment 42-84%. Every SSH condition still contains negative total inflow: 12-14 project-hours across four scenarios, minimum about -37.64 kcfs. The cause is a remaining two-chain mismatch: release-only variance was promoted, but hourly world/forecast means still use the legacy local-inflow AR coefficients from `inputs.mat` rather than the fitted paper-form total-inflow mean. Resolve before P10. |
 | R24 | 8 Dec | Implemented; MATLAB gate pending | Forecast, LP balance and realized world now use the same fitted total-inflow mean, travel lags and release-only ARCH-X variance from `archx_params.csv`. | Added an exact reconstruction assertion to the existing 48-hour smoke test and a four-project annual inflow plot to the headline runner. New full-year tag: `BPA_HL2_R3_TH0000400`. |
+| R25 | 8 Dec | Implemented; MATLAB gate pending | The one-scenario annual test exposed a recursively simulated MCN random walk: both policies failed at hour 1114 with the same 0.3872 kaf deficit. MCN is now the common observed headwater boundary; its six-hour AR(1) mean and ARCH(1) variance are fitted with `b1=gamma=beta=0` and used identically under DIU/DDU. | Updated MCN fit: `a0=0.9068`, `a1=0.9942`, `omega=57.0120`, `alpha=0.1134`, `sigma=8.0267`; downstream fits unchanged. Rerun the 48-hour gate, then the same annual two-job check. |
 
 ## Current evidence
 
@@ -79,7 +80,7 @@ validation/inflow_reconstruction_comparison.csv
 validation/inflow_reconstruction_report.md
 ```
 
-Gate: **paper-aligned conversion implemented; 48-hour MATLAB gate pending**.
+Gate: **observed MCN boundary implemented; 48-hour and annual MATLAB gates pending**.
 
 ## Experiment log
 

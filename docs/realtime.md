@@ -152,6 +152,13 @@ recursion includes upstream total outflow at the fitted project travel lag;
 past outflows come from implemented history and in-horizon outflows enter as
 decision-variable coefficients. No second routed-water term is added.
 
+MCN is the observed exogenous headwater boundary in the realized simulation.
+Its rolling forecast uses the fitted AR(1) mean and ARCH(1) variance with
+`gamma=beta=0`, re-anchored each hour to the latest observed MCN inflow. The
+same MCN uncertainty is used under DIU and DDU because it contains no
+decision-dependent term. Only downstream realized inflows receive scenario
+shocks.
+
 ### 3.3 Margin rule
 
 The safety multiplier is resolved once per job in section 6:

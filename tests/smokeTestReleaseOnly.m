@@ -33,10 +33,16 @@ P.unit = string(P.unit);
 for i=1:numel(C.units)
     p = P(P.unit==string(C.units{i}),:);
     assert(height(p)==1, 'missing fitted row for %s', C.units{i});
+    if i==1
+        observed=C.local(1:HOURS,i)+C.routedExo(1:HOURS);
+        assert(max(abs(ddu.trajectory.total_inflow_raw(:,i)-observed))<1e-9, ...
+            'MCN realized inflow differs from the observed boundary');
+        assert(max(abs(diu.trajectory.total_inflow_raw(:,i)-observed))<1e-9, ...
+            'MCN boundary differs between policies');
+        continue
+    end
     lastE2=0;
-    initialTotal=C.local(1,i);
-    if i==1, initialTotal=initialTotal+C.routedExo(1);
-    else, initialTotal=initialTotal+C.outObs(1,C.upstream(i)); end
+    initialTotal=C.local(1,i)+C.outObs(1,C.upstream(i));
     previousTotal=initialTotal;
     for t=1:HOURS
         uLev=ddu.trajectory.routed(t,i);
@@ -69,7 +75,7 @@ assert(diu.summary.total_inflow_real_neg_hours == 0 && ...
     ddu.summary.total_inflow_real_neg_hours);
 
 fprintf('PASS: release-only ARCH-X completed %d h for DIU and DDU.\n', HOURS);
-fprintf('  fitted/simulated inflow equations match exactly.\n');
+fprintf('  MCN observed boundary and downstream fitted equations match exactly.\n');
 fprintf('  energy MWh: DIU %.3f, DDU %.3f\n', ...
     diu.summary.energy_MWh, ddu.summary.energy_MWh);
 fprintf('  raw negative total-inflow project-hours: DIU %d, DDU %d\n', ...

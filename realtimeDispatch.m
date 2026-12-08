@@ -200,7 +200,18 @@ trackBelow = ctx.trackBelow;
             % Use the identical arithmetic path when kappa=0. This makes
             % the DDU=DIU control exact rather than relying on two
             % algebraically equivalent expressions in a degenerate LP.
-            if strcmpi(policy,'DIU') || cfg.Kappa==0
+            if i==1
+                % MCN has ARCH persistence but no upstream release term, so
+                % its uncertainty is identical under DIU and DDU.
+                s2prev=lastResid2(i);
+                for jj=0:k0
+                    tt=min(t0+jj-AX.tau(i),T-1);
+                    uLev=C.upReleaseExo(max(tt,0)+1);
+                    [sg,s2prev]=sigEval(i,uLev,s2prev);
+                    marginKnown=marginKnown+z*KAF*scale*sg;
+                    sdConst(i,k)=sdConst(i,k)+KAF*scale*sg;
+                end
+            elseif strcmpi(policy,'DIU') || cfg.Kappa==0
                 marginKnown=z*KAF*sqrt(k)*sigDIU(i);
                 sdConst(i,k)=KAF*sqrt(k)*sigDIU(i);
             else

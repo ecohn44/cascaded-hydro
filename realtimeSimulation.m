@@ -626,19 +626,30 @@ for t=1:T
             uLevW=known_out(j,tt);
         end
 
-        % Keep the testing environment fixed across kappa values. Kappa
-        % changes the uncertainty represented by the DDU optimizer, not
-        % the common realized shock path used to compare policies.
-        v=AX.omega(i)+AX.alpha(i)*lastResid2(i) ...
-            +AX.gu(i)*max((uLevW-AX.umin(i))/AX.urng(i),0);
-        sigmaWorld=min(max(sqrt(max(v,1e-12)),0.2*AX.sbar(i)),3.0*AX.sbar(i));
-        e=cfg.WorldKappa*sigmaWorld*C.zseq(t,i);
-        rawTotal=AX.a0(i)+AX.a1(i)*totalPrev(i)+AX.b1(i)*uLevW+e;
+        if i==1
+            % MCN is the observed exogenous headwater boundary in every
+            % policy and scenario. Its fitted AR(1) and ARCH(1) residual
+            % variance are used for forecasting, not to generate a random
+            % walk in the realized world.
+            rawTotal=C.local(t,i)+C.routedExo(t);
+            e=rawTotal-(AX.a0(i)+AX.a1(i)*totalPrev(i));
+            RoutedReal(t,i)=C.routedExo(t);
+            LocalReal(t,i)=C.local(t,i);
+        else
+            % Keep the testing environment fixed across kappa values. Kappa
+            % changes the uncertainty represented by the DDU optimizer, not
+            % the common realized shock path used to compare policies.
+            v=AX.omega(i)+AX.alpha(i)*lastResid2(i) ...
+                +AX.gu(i)*max((uLevW-AX.umin(i))/AX.urng(i),0);
+            sigmaWorld=min(max(sqrt(max(v,1e-12)),0.2*AX.sbar(i)),3.0*AX.sbar(i));
+            e=cfg.WorldKappa*sigmaWorld*C.zseq(t,i);
+            rawTotal=AX.a0(i)+AX.a1(i)*totalPrev(i)+AX.b1(i)*uLevW+e;
+            RoutedReal(t,i)=uLevW;
+            LocalReal(t,i)=rawTotal-uLevW;
+        end
         lastResid2(i)=e^2;   % seed for the ARCH term at the next solve
         TotalRaw(t,i)=rawTotal;
         TotalReal(t,i)=rawTotal;
-        RoutedReal(t,i)=uLevW;
-        LocalReal(t,i)=rawTotal-uLevW;
 
         Vi=Vprev(i)+rawTotal*KAF-uImpl(i)-sImpl(i);
         p=C.sys(i);

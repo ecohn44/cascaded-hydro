@@ -291,6 +291,9 @@ and release-only ARCH-X conditional-variance coefficients. Both are **calibrated
 repository**. The active release-only coefficients are fitted at native
 six-hour inflow timestamps on water years 2018--22 and validated on 2023--25;
 they are read by the controller rather than recomputed during a run.
+MCN is the common observed headwater boundary in every realized simulation;
+its fitted AR(1)/ARCH(1) model, with no release term, is used only for the
+rolling forecast. Downstream projects retain the release-only ARCH-X world.
 `fitting/fitInflow.py` reproduces them. `docs/fitting.md`
 gives the reconstruction, the two models, the estimator and the normalisation,
 and relates the stored coefficients to the reported ones. Prices are the
