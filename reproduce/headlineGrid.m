@@ -7,7 +7,7 @@
 %
 %   Run it:  >> headlineGrid
 %
-% Produces tag BPA_HL2_R3_TH0000400 and, when complete, compares its SSH
+% Produces tag BPA_HL2_R4_TH0000400 and, when complete, compares its SSH
 % headline metrics with the originally reported BPA_HL2_TH0000400 rows.
 %
 % Settings are the locked paper configuration, listed verbatim below rather
@@ -52,7 +52,7 @@ base = { ...
 EPS    = [0.01 0.05 0.10 0.15 0.20 0.25];
 SCEN   = 1:4;
 THETA  = 400;
-TAG    = 'BPA_HL2_R3_TH0000400';
+TAG    = 'BPA_HL2_R4_TH0000400';
 OLDTAG = 'BPA_HL2_TH0000400';
 
 fprintf('revision headline grid: %d jobs\n', numel(EPS)*2*2*numel(SCEN));
@@ -125,7 +125,7 @@ for i=1:4
     ylabel(sprintf('%s (kcfs)',R.traj.units{i})); grid on;
 end
 xlabel(tl,'Water year 2024');
-title(tl,'Simulated total inflow: fitted six-hour release-only ARCH-X model');
+title(tl,'Simulated total inflow: fitted six-hour release-and-ramp ARCH-X model');
 plotFile = fullfile(root,'results','runs',TAG,'annual_inflow_s01_e050_DDU_SSH.png');
 exportgraphics(f,plotFile,'Resolution',180); close(f);
 

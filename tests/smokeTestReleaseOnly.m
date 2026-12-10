@@ -1,4 +1,4 @@
-%% RELEASE-ONLY ARCH-X INTEGRATION SMOKE (about one minute)
+%% RELEASE-AND-RAMP ARCH-X INTEGRATION SMOKE (about one minute)
 % Run from the repository root:
 %   addpath(pwd); addpath(fullfile(pwd,'functions')); addpath(fullfile(pwd,'tests'));
 %   smokeTestReleaseOnly
@@ -44,10 +44,29 @@ for i=1:numel(C.units)
     lastE2=0;
     initialTotal=C.local(1,i)+C.outObs(1,C.upstream(i));
     previousTotal=initialTotal;
+    j=C.upstream(i);
+    upstreamOutflow=ddu.trajectory.U(:,j)+ddu.trajectory.spill(:,j);
     for t=1:HOURS
-        uLev=ddu.trajectory.routed(t,i);
+        t0=t-1;
+        if p.travel_lag_hours==0
+            uLev=upstreamOutflow(t);
+            if t==1, uPrev=C.outObs(1,j); else, uPrev=upstreamOutflow(t-1); end
+        else
+            % Match known_out exactly. Before lagged history exists, both
+            % lookups use the same current Qprev fallback, so startup ramp
+            % is zero rather than a difference of successive fallbacks.
+            if t==1, qPrev=C.outObs(1,j); else, qPrev=upstreamOutflow(t-1); end
+            tt=t0-p.travel_lag_hours;
+            if tt>=0, uLev=upstreamOutflow(tt+1); else, uLev=qPrev; end
+            if tt-1>=0, uPrev=upstreamOutflow(tt); else, uPrev=qPrev; end
+        end
+        assert(abs(ddu.trajectory.routed(t,i)-uLev)<1e-9, ...
+            'routed release reconstruction differs at hour %d, unit %s', ...
+            t,C.units{i});
+        duRamp=abs(uLev-uPrev);
         variance=p.omega+p.alpha*lastE2+ ...
-            p.gamma_release*max((uLev-p.release_min)/p.release_range,0);
+            p.gamma_release*max((uLev-p.release_min)/p.release_range,0)+ ...
+            p.gamma_ramp*max((duRamp-p.ramp_min)/p.ramp_range,0);
         sigma=min(max(sqrt(max(variance,1e-12)),0.2*p.sigma_DIU),3*p.sigma_DIU);
         innovation=sigma*C.zseq(t,i);
         expected=p.a0+p.a1*previousTotal+p.b1*uLev+innovation;
@@ -74,7 +93,7 @@ assert(diu.summary.total_inflow_real_neg_hours == 0 && ...
     diu.summary.total_inflow_real_neg_hours, ...
     ddu.summary.total_inflow_real_neg_hours);
 
-fprintf('PASS: release-only ARCH-X completed %d h for DIU and DDU.\n', HOURS);
+fprintf('PASS: release-and-ramp ARCH-X completed %d h for DIU and DDU.\n', HOURS);
 fprintf('  MCN observed boundary and downstream fitted equations match exactly.\n');
 fprintf('  energy MWh: DIU %.3f, DDU %.3f\n', ...
     diu.summary.energy_MWh, ddu.summary.energy_MWh);

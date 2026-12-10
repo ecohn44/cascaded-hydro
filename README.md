@@ -219,7 +219,7 @@ the next reads it, so a sweep can be interrupted and resumed at any stage.
 | `D = dispatchSetup(C, policy, cfg)` | once per job | Builds everything fixed for the duration of one run: horizon and unit scaling, the flat variable index map, the constraint rows and bounds whose coefficients do not depend on the hour, the conditional-variance evaluator, the inflow-error correlation and the safety multiplier `z`. This is the only tier that reads `cfg`, and invalid configurations are rejected here rather than inside the hour loop. It is separate from `dataload` because `C` is built once and distributed across a `parfor` of several hundred jobs, while this setup depends on `cfg` and is rebuilt for each. |
 | `out = realtimeSimulation(C, policy, cfg)` | once per job | Owns the reservoir state, the hour loop, the solve and the hyperplane handoff, the recourse ladder and the summary. It is the only function in which the simulation advances. `policy` is `'DIU'` or `'DDU'`. Returns `out.summary`, one structure of scalar metrics, and `out.trajectory`, the hourly series behind them. |
 | `[bonModel, B] = realtimeDispatch(t, S, ctx)` | once per hour | Constructs that hour's linear program: projects fitted total inflow over the look-ahead, evaluates the conditional standard deviation, displaces the storage bounds by the required margin, and assembles the model. `B` carries every intermediate the solve phase needs. The function is pure -- it reads state and context and returns a model, performs no solve, keeps no counters and carries nothing between hours -- which is what makes the per-hour build testable in isolation. |
-| `[sg, s2] = forecastError(i, uLev, s2prev, AX, omgK, kap, polK, sfloor, sceil)` | once per project per look-ahead step | Evaluates the release-only conditional-variance model for one step. Returns the conditional standard deviation and the clipped variance to be fed to the next step of the recursion. |
+| `[sg, s2] = forecastError(i, uLev, duRamp, s2prev, AX, omgK, kap, polK, sfloor, sceil)` | once per project per look-ahead step | Evaluates the release-and-ramp conditional-variance model for one step. Returns the conditional standard deviation and the clipped variance to be fed to the next step of the recursion. |
 | `[sol, model, diagOut] = applySSHNative(model, bonModel, gpar, ctx)` | once per hour, when `SolutionMethod` is `'SSH'` | Solves the rolling program under the joint chance constraint by supporting cuts. Candidate interior points are tried in order: the Bonferroni optimum, its max-centred variant from `findSlater`, then the max-centred point of the hyperplane model. If no candidate attains `1 - ε` at every look-ahead hour the joint chance set is empty from that state, as is the Bonferroni set it contains; the target is not relaxed, the same penalised-slack recourse solution is returned, and the hour is reported as `feasible = false` and counted. |
 | `T = runSweep('Tag', tag, 'Epsilon', [...], 'Kappa', [...], ...)` | once per sweep | Enumerates a grid of jobs over scenario, ε, policy, κ and method, executes them in parallel and writes each to `results/runs/<Tag>/jobs/`. Finished jobs are skipped, so a sweep is resumable and may be extended by raising `Scenarios` and re-running the same tag. Settings must not be altered under an existing tag, since the folder would then hold two configurations that cannot be told apart. Inflow paths are drawn from a single shock bank at a fixed seed, so the two policy arms of a scenario face an identical realisation: comparisons are paired and reruns are bit-identical. |
 | `T = collectResults(tag)` | once per tag | Reduces a finished sweep folder to `summary_<tag>.csv`, one row per run, and `paired_<tag>.csv`, one row per comparison. Settings are read from the `sweep_config.mat` written beside the jobs. |
@@ -287,13 +287,13 @@ corresponding driver regenerates them.
 WY2018–WY2025, obtained from USACE Dataquery, with the primary exports
 retained in `data/raw/`, together with the physical parameters and legacy
 reconstruction fields. `archx_params.csv` holds the active total-inflow mean
-and release-only ARCH-X conditional-variance coefficients. Both are **calibrated inputs distributed with the
-repository**. The active release-only coefficients are fitted at native
+and release-and-ramp ARCH-X conditional-variance coefficients. Both are **calibrated inputs distributed with the
+repository**. The active coefficients are fitted at native
 six-hour inflow timestamps on water years 2018--22 and validated on 2023--25;
 they are read by the controller rather than recomputed during a run.
 MCN is the common observed headwater boundary in every realized simulation;
 its fitted AR(1)/ARCH(1) model, with no release term, is used only for the
-rolling forecast. Downstream projects retain the release-only ARCH-X world.
+rolling forecast. Downstream projects retain the release-and-ramp ARCH-X world.
 `fitting/fitInflow.py` reproduces them. `docs/fitting.md`
 gives the reconstruction, the two models, the estimator and the normalisation,
 and relates the stored coefficients to the reported ones. Prices are the
@@ -304,8 +304,8 @@ published without rescaling.
 ### `fitting/`
 
 `fitInflow.py` is the single maintained fitter. It reads native
-six-hour inflow and hourly release, fits the paper-aligned release-only mean
-and ARCH-X models, updates `data/archx_params.csv`, and writes one compact
+six-hour inflow and hourly release, fits the paper-aligned mean and
+release-and-ramp ARCH-X variance models, updates `data/archx_params.csv`, and writes one compact
 validation summary and report. Rejected alternatives are documented rather
 than retained as parallel fitting scripts.
 

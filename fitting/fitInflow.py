@@ -7,8 +7,8 @@ scripts.  The selected model is deliberately small:
 * response: the source inflow series at its native six-hour timestamps;
 * mean: own inflow at the preceding six-hour observation plus upstream
   release at the paper's 10/2/4-hour travel lag;
-* variance: ARCH(1) for the exogenous MCN boundary; release-only ARCH-X for
-  the three downstream projects, with no ramp term;
+* variance: ARCH(1) for the exogenous MCN boundary; release-and-ramp ARCH-X
+  for the three downstream projects;
 * estimation: water years 2018--22; holdout validation: 2023--25.
 
 Run from the repository root:
@@ -90,16 +90,18 @@ def read_sources(root: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def build_fit_frame(inflow: pd.DataFrame, release: pd.DataFrame) -> pd.DataFrame:
-    """Attach exact-lag hourly releases without interpolating inflow."""
+    """Attach exact-lag hourly release level and one-hour ramp."""
     data = inflow.copy()
     release = release.set_index("datetime")
     for downstream, (upstream, lag_hours) in TRAVEL.items():
         lookup = pd.DatetimeIndex(
             data["datetime"] - pd.to_timedelta(lag_hours, unit="h")
         )
-        data[f"{downstream}_up_release"] = release[
-            f"{upstream}_outflow"
-        ].reindex(lookup).to_numpy()
+        outflow = release[f"{upstream}_outflow"]
+        data[f"{downstream}_up_release"] = outflow.reindex(lookup).to_numpy()
+        data[f"{downstream}_up_ramp"] = outflow.diff().abs().reindex(
+            lookup
+        ).to_numpy()
     dt = data["datetime"]
     data["season_year"] = dt.dt.year - (dt.dt.month <= 4)
     return data
@@ -122,6 +124,9 @@ def build_hourly_comparison(
         data[f"{downstream}_up_release"] = data[f"{upstream}_outflow"].shift(
             lag_hours
         )
+        data[f"{downstream}_up_ramp"] = data[f"{upstream}_outflow"].diff().abs().shift(
+            lag_hours
+        )
     data = data.rename_axis("datetime").reset_index()
     dt = data["datetime"]
     data["season_year"] = dt.dt.year - (dt.dt.month <= 4)
@@ -129,37 +134,51 @@ def build_hourly_comparison(
 
 
 # ---------------------------------------------------------------------------
-# Release-only ARCH-X
+# Release-and-ramp ARCH-X
 
-def fit_archx(residual: pd.Series, release: pd.Series, season: pd.Series) -> dict:
-    """Estimate omega, alpha, and gamma by Gaussian maximum likelihood."""
+def fit_archx(
+    residual: pd.Series, release: pd.Series, ramp: pd.Series, season: pd.Series
+) -> dict:
+    """Estimate omega, alpha, release gamma, and ramp gamma by Gaussian MLE."""
     e = residual.to_numpy(float)
     u = release.to_numpy(float)
+    du = ramp.to_numpy(float)
     sy = season.to_numpy()
     reset = np.r_[True, sy[1:] != sy[:-1]]
     e2_lag = np.r_[0.0, e[:-1] ** 2]
     v0 = float(np.mean(e**2))
     u_min = float(u.min())
     u_range = float(u.max() - u_min) or 1.0
+    ramp_min = float(du.min())
+    ramp_range = float(du.max() - ramp_min) or 1.0
     z_u = (u - u_min) / u_range
+    z_ramp = (du - ramp_min) / ramp_range
     has_release = np.ptp(u) > 0
-    scale = np.array([v0, 1.0, v0] if has_release else [v0, 1.0])
+    has_ramp = np.ptp(du) > 0
+    n_gamma = int(has_release) + int(has_ramp)
+    scale = np.array([v0, 1.0] + [v0] * n_gamma)
     n = int((~reset).sum())
 
     def objective(scaled: np.ndarray) -> float:
         theta = scaled * scale
         omega, alpha = theta[:2]
-        gamma = theta[2] if has_release else 0.0
-        variance = np.where(reset, v0, omega + alpha * e2_lag + gamma * z_u)
+        variance = omega + alpha * e2_lag
+        cursor = 2
+        if has_release:
+            variance = variance + theta[cursor] * z_u
+            cursor += 1
+        if has_ramp:
+            variance = variance + theta[cursor] * z_ramp
+        variance = np.where(reset, v0, variance)
         if np.any(~np.isfinite(variance)) or np.any(variance <= 0):
             return 1e20
         terms = np.log(2 * np.pi) + np.log(variance) + e**2 / variance
         return float(0.5 * terms[~reset].sum() / n)
 
-    if has_release:
-        starts = [[w, a, g] for w in (0.3, 0.8) for a in (0.05, 0.3)
-                  for g in (0.05, 1.0)]
-        bounds = [(1e-8, None), (0.0, ALPHA_CAP), (0.0, None)]
+    if n_gamma:
+        starts = [[w, a] + [g] * n_gamma for w in (0.3, 0.8)
+                  for a in (0.05, 0.3) for g in (0.05, 1.0)]
+        bounds = [(1e-8, None), (0.0, ALPHA_CAP)] + [(0.0, None)] * n_gamma
     else:
         starts = [[w, a] for w in (0.3, 0.8) for a in (0.05, 0.3)]
         bounds = [(1e-8, None), (0.0, ALPHA_CAP)]
@@ -171,12 +190,19 @@ def fit_archx(residual: pd.Series, release: pd.Series, season: pd.Series) -> dic
     ]
     best = min(results, key=lambda result: result.fun)
     theta = best.x * scale
+    cursor = 2
+    gamma_release = float(theta[cursor]) if has_release else 0.0
+    cursor += int(has_release)
+    gamma_ramp = float(theta[cursor]) if has_ramp else 0.0
     return {
         "omega": float(theta[0]),
         "alpha": float(theta[1]),
-        "gamma_release": float(theta[2]) if has_release else 0.0,
+        "gamma_release": gamma_release,
+        "gamma_ramp": gamma_ramp,
         "release_min": u_min,
         "release_range": u_range,
+        "ramp_min": ramp_min,
+        "ramp_range": ramp_range,
         "sigma_DIU": np.sqrt(v0),
         "converged": bool(best.success),
     }
@@ -190,6 +216,11 @@ def evaluate_archx(frame: pd.DataFrame, model: dict) -> tuple[np.ndarray, np.nda
         / model["release_range"],
         0.0,
     )
+    z_ramp = np.maximum(
+        (frame["ramp"].to_numpy(float) - model["ramp_min"])
+        / model["ramp_range"],
+        0.0,
+    )
     sy = frame["season_year"].to_numpy()
     reset = np.r_[True, sy[1:] != sy[:-1]]
     e2_lag = np.r_[0.0, e[:-1] ** 2]
@@ -197,7 +228,8 @@ def evaluate_archx(frame: pd.DataFrame, model: dict) -> tuple[np.ndarray, np.nda
         reset,
         model["sigma_DIU"] ** 2,
         model["omega"] + model["alpha"] * e2_lag
-        + model["gamma_release"] * z_u,
+        + model["gamma_release"] * z_u
+        + model["gamma_ramp"] * z_ramp,
     )
     sigma = np.sqrt(np.maximum(variance, 1e-12))
     return sigma, e / sigma
@@ -217,6 +249,7 @@ def fit_all(
         own_lag = data.groupby("season_year")[f"{unit}_inflow"].shift(1)
         if unit == "mcn":
             release = pd.Series(0.0, index=data.index)
+            ramp = pd.Series(0.0, index=data.index)
             design = pd.DataFrame({"own_lag": own_lag})
             valid = design.notna().all(axis=1) & target.notna()
             train = valid & data["season_year"].isin(TRAIN_YEARS)
@@ -230,6 +263,7 @@ def fit_all(
             b1 = 0.0
         else:
             release = data[f"{unit}_up_release"]
+            ramp = data[f"{unit}_up_ramp"]
             design = pd.DataFrame({"own_lag": own_lag, "release": release})
             valid = design.notna().all(axis=1) & target.notna()
             train = valid & data["season_year"].isin(TRAIN_YEARS)
@@ -242,24 +276,28 @@ def fit_all(
             a1, b1 = map(float, mean_model.coef_)
 
         residual = target - prediction
-        valid = residual.notna() & release.notna()
+        valid = residual.notna() & release.notna() & ramp.notna()
         train = valid & data["season_year"].isin(TRAIN_YEARS)
         test = valid & data["season_year"].isin(TEST_YEARS)
         variance_train = pd.DataFrame({
             "residual": residual[train], "release": release[train],
+            "ramp": ramp[train],
             "season_year": data.loc[train, "season_year"],
         })
         variance_test = pd.DataFrame({
             "residual": residual[test], "release": release[test],
+            "ramp": ramp[test],
             "season_year": data.loc[test, "season_year"],
         })
         archx = fit_archx(
             variance_train["residual"], variance_train["release"],
+            variance_train["ramp"],
             variance_train["season_year"],
         )
         sigma_test, standardized = evaluate_archx(variance_test, archx)
         variance_all = pd.DataFrame({
             "residual": residual[valid], "release": release[valid],
+            "ramp": ramp[valid],
             "season_year": data.loc[valid, "season_year"],
         })
         sigma_all, _ = evaluate_archx(variance_all, archx)
@@ -288,11 +326,15 @@ def fit_all(
             "test_R2": r2_score(target[test], prediction[test]),
             "omega": archx["omega"], "alpha": archx["alpha"], "beta": 0.0,
             "gamma_release": archx["gamma_release"],
+            "gamma_ramp": archx["gamma_ramp"],
             "sigma_DIU": archx["sigma_DIU"],
             "release_min": archx["release_min"],
             "release_range": archx["release_range"],
+            "ramp_min": archx["ramp_min"],
+            "ramp_range": archx["ramp_range"],
             "omega_norm": archx["omega"] / archx["sigma_DIU"]**2,
             "gamma_norm": archx["gamma_release"] / archx["sigma_DIU"]**2,
+            "gamma_ramp_norm": archx["gamma_ramp"] / archx["sigma_DIU"]**2,
             "coverage_95": np.mean(np.abs(standardized) <= 1.959964),
             "standardized_acf1": pd.Series(standardized).autocorr(1),
             "standardized_skew": skew(standardized),
@@ -311,16 +353,15 @@ def fit_all(
 
 
 def active_parameters(summary: pd.DataFrame) -> pd.DataFrame:
-    """Return exactly the controller-facing, release-only schema."""
+    """Return exactly the controller-facing release-and-ramp schema."""
     columns = [
         "unit", "a0", "a1", "b1", "own_lag_hours", "travel_lag_hours",
-        "omega", "alpha", "beta", "gamma_release", "sigma_DIU",
-        "release_min", "release_range", "n_train", "n_test",
+        "omega", "alpha", "beta", "gamma_release", "gamma_ramp", "sigma_DIU",
+        "release_min", "release_range", "ramp_min", "ramp_range",
+        "n_train", "n_test",
     ]
     active = summary[summary["model"].eq("native_6h")][columns].copy()
     active["travel_lag_hours"] = active["travel_lag_hours"].fillna(0).astype(int)
-    forbidden = {"gamma_ramp", "ramp_min", "ramp_range"}
-    assert forbidden.isdisjoint(active.columns)
     assert summary["converged"].all(), "one or more ARCH-X fits did not converge"
     return active
 
@@ -330,10 +371,11 @@ def report(summary: pd.DataFrame, correlation: pd.DataFrame) -> str:
     native = summary[summary["model"].eq("native_6h")]
     hourly = summary[summary["model"].eq("hourly_linear")].set_index("unit")
     lines = [
-        "# Native six-hour release-only inflow fit", "",
+        "# Native six-hour release-and-ramp inflow fit", "",
         "Train: water years 2018-22. Holdout: 2023-25. Inflow remains at its "
         "native six-hour timestamps; upstream hourly release is sampled at the "
-        "paper's exact 10/2/4-hour travel lags. No ramp covariate is fitted.", "",
+        "paper's exact 10/2/4-hour travel lags. Ramp is the absolute one-hour "
+        "change in upstream total outflow at the same lagged timestamp.", "",
         "The source field is labelled `RFC-FCST`; confirm external provenance "
         "before describing it as a USGS observation.", "",
         "## Mean model", "",
@@ -347,29 +389,30 @@ def report(summary: pd.DataFrame, correlation: pd.DataFrame) -> str:
             f"{lag} | {row.test_R2:.3f} |"
         )
     lines += ["", "## ARCH-X model", "",
-              "| Unit | omega* | alpha | gamma* | sigma DIU (kcfs) | cov95 |",
-              "|---|---:|---:|---:|---:|---:|"]
+              "| Unit | omega* | alpha | gamma release* | gamma ramp* | sigma DIU (kcfs) | cov95 |",
+              "|---|---:|---:|---:|---:|---:|---:|"]
     for _, row in native.iterrows():
         lines.append(
             f"| {row.unit} | {row.omega_norm:.3f} | {row.alpha:.3f} | "
-            f"{row.gamma_norm:.3f} | {row.sigma_DIU:.2f} | {row.coverage_95:.3f} |"
+            f"{row.gamma_norm:.3f} | {row.gamma_ramp_norm:.3f} | "
+            f"{row.sigma_DIU:.2f} | {row.coverage_95:.3f} |"
         )
     lines += ["", "## Time-scale comparison", "",
               "The hourly rows are a sensitivity test only and are not exported "
               "to the controller.", "",
-              "| Unit | Native R² | Hourly R² | Native sigma | Hourly sigma | Native gamma* | Hourly gamma* |",
+              "| Unit | Native R² | Hourly R² | Native sigma | Hourly sigma | Native ramp gamma* | Hourly ramp gamma* |",
               "|---|---:|---:|---:|---:|---:|---:|"]
     for _, row in native.iterrows():
         other = hourly.loc[row.unit]
         lines.append(
             f"| {row.unit} | {row.test_R2:.3f} | {other.test_R2:.3f} | "
             f"{row.sigma_DIU:.2f} | {other.sigma_DIU:.2f} | "
-            f"{row.gamma_norm:.3f} | {other.gamma_norm:.3f} |"
+            f"{row.gamma_ramp_norm:.3f} | {other.gamma_ramp_norm:.3f} |"
         )
     lines += ["",
               "The hourly fit is not a valid bridge: deterministic interpolation "
               "makes adjacent values nearly identical, reducing sigma to about "
-              "1.35 kcfs and largely removing the fitted release effect.", "",
+              "1.35 kcfs and materially changing the fitted exogenous effects.", "",
               "## Gate", "",
               "All eight optimizations converged. Native holdout coverage is "
               f"{native.coverage_95.min():.3f}-{native.coverage_95.max():.3f}; "

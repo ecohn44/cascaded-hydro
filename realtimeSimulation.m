@@ -619,11 +619,14 @@ for t=1:T
         if i==1
             a=max(t0-AX.tau(i),0)+1;
             uLevW=C.upReleaseExo(a);
+            duRampW=0;
         elseif AX.tau(i)==0
             uLevW=Qnow(j);
+            duRampW=abs(uLevW-Qprev(j));
         else
             tt=t0-AX.tau(i);
             uLevW=known_out(j,tt);
+            duRampW=abs(uLevW-known_out(j,tt-1));
         end
 
         if i==1
@@ -640,7 +643,8 @@ for t=1:T
             % changes the uncertainty represented by the DDU optimizer, not
             % the common realized shock path used to compare policies.
             v=AX.omega(i)+AX.alpha(i)*lastResid2(i) ...
-                +AX.gu(i)*max((uLevW-AX.umin(i))/AX.urng(i),0);
+                +AX.gu(i)*max((uLevW-AX.umin(i))/AX.urng(i),0) ...
+                +AX.gr(i)*max((duRampW-AX.rmin(i))/AX.rrng(i),0);
             sigmaWorld=min(max(sqrt(max(v,1e-12)),0.2*AX.sbar(i)),3.0*AX.sbar(i));
             e=cfg.WorldKappa*sigmaWorld*C.zseq(t,i);
             rawTotal=AX.a0(i)+AX.a1(i)*totalPrev(i)+AX.b1(i)*uLevW+e;

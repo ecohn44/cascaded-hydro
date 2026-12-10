@@ -2,15 +2,16 @@
 % FORECAST ERROR MODEL
 % ========================================================================
 
-function [sg, s2] = forecastError(i, uLev, s2prev, AX, omgK, kap, polK, sfloor, sceil)
+function [sg, s2] = forecastError(i, uLev, duRamp, s2prev, AX, omgK, kap, polK, sfloor, sceil)
 % Conditional standard deviation from the ARCH-X model, one look-ahead step
 %
 %   sigma^2 = omega_i(kappa) + alpha_i * s2prev
-%             + kappa * gu_i*ut
+%             + kappa * (gu_i*ut + gr_i*dut)
 %
 % Inputs:
 %   i       - unit index
 %   uLev    - upstream release level at this step (kcfs)
+%   duRamp  - absolute one-hour change in upstream release (kcfs)
 %   s2prev  - squared residual at m = 1, conditional variance for m >= 2
 %   AX      - fitted ARCH-X parameters, read from data/archx_params.csv
 %   omgK    - kappa-adjusted intercept, one per unit
@@ -33,9 +34,10 @@ function [sg, s2] = forecastError(i, uLev, s2prev, AX, omgK, kap, polK, sfloor, 
 
 %% 1. Normalised exogenous inputs
 ut = max((uLev - AX.umin(i)) / AX.urng(i), 0);
+dut = max((duRamp - AX.rmin(i)) / AX.rrng(i), 0);
 
 %% 2. Conditional variance
-s2 = omgK(i) + AX.alpha(i)*s2prev + kap*AX.gu(i)*ut;
+s2 = omgK(i) + AX.alpha(i)*s2prev + kap*(AX.gu(i)*ut + AX.gr(i)*dut);
 s2  = max(s2, 1e-12);
 sg  = sqrt(s2);
 

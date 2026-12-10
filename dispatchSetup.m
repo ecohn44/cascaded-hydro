@@ -93,19 +93,21 @@ ix = @(i,k,v) ((i-1)*H + (k-1))*NV + v;
 nvar = n*H*NV;
 
 %% 3. Forecast-error model
-% Release-only ARCH-X conditional variance.
+% Release-and-ramp ARCH-X conditional variance.
 %   sigma^2_{i,m} = omega_i(kappa) + alpha_i e^2_{i,m-1}
-%                   + kappa*gu_i*ut_{j}
-% with ut the upstream release level, min-max normalised on the estimation
-% range. Inside the look-ahead e^2 is unknown for m>=2, so the
+%                   + kappa*(gu_i*ut_{j} + gr_i*dut_{j})
+% with ut the upstream release level and dut its absolute one-hour change,
+% each min-max normalised on the estimation range. Inside the look-ahead
+% e^2 is unknown for m>=2, so the
 % standard multi-step recursion replaces it with sigma^2_{m-1}.
 AX = struct();
 axFile = fullfile(fileparts(mfilename('fullpath')), 'data','archx_params.csv');
 Tax = readtable(axFile); Tax.unit = string(Tax.unit);
 AX.a0=zeros(1,n); AX.a1=zeros(1,n); AX.b1=zeros(1,n); AX.tau=zeros(1,n);
-AX.omega=zeros(1,n); AX.alpha=zeros(1,n); AX.gu=zeros(1,n);
+AX.omega=zeros(1,n); AX.alpha=zeros(1,n); AX.gu=zeros(1,n); AX.gr=zeros(1,n);
 AX.umin=zeros(1,n); AX.urng=ones(1,n);
-AX.sbar=zeros(1,n); AX.ubar=zeros(1,n);
+AX.rmin=zeros(1,n); AX.rrng=ones(1,n);
+AX.sbar=zeros(1,n); AX.ubar=zeros(1,n); AX.dbar=zeros(1,n);
 for i=1:n
     % Replicas made by tileCase inherit their base project's parameters.
     baseUnit = regexprep(C.units{i}, '_\d+$', '');
@@ -116,10 +118,14 @@ for i=1:n
     AX.a0(i)=r.a0; AX.a1(i)=r.a1; AX.b1(i)=r.b1;
     AX.tau(i)=r.travel_lag_hours;
     AX.omega(i)=r.omega; AX.alpha(i)=r.alpha; AX.gu(i)=r.gamma_release;
+    AX.gr(i)=r.gamma_ramp;
     AX.umin(i)=r.release_min; AX.urng(i)=max(r.release_range,eps);
+    AX.rmin(i)=r.ramp_min; AX.rrng(i)=max(r.ramp_range,eps);
     AX.sbar(i)=r.sigma_DIU;
     if i==1, up=C.upReleaseExo(1:T); else, up=C.outObs(1:T,i-1); end
     AX.ubar(i)=mean(max((up-AX.umin(i))/AX.urng(i),0));
+    du=abs([0; diff(up)]);
+    AX.dbar(i)=mean(max((du-AX.rmin(i))/AX.rrng(i),0));
 end
 sigDIU = AX.sbar;
 
@@ -134,11 +140,11 @@ if cfg.PolicyKappa~=1
 end
 
 % Conditional s.d. used everywhere below.
-%   sigEval(i,uLev,s2prev) -> [sigma, sigma^2]
+%   sigEval(i,uLev,duRamp,s2prev) -> [sigma, sigma^2]
 sigCeil = 3.0*sigDIU;                     % ceiling, mirroring the 0.2*sigDIU floor
 kap = cfg.Kappa; if strcmpi(policy,'DIU'), kap = 0; end
-omgK = max(AX.omega + (1-kap)*(AX.gu.*AX.ubar), 1e-6);
-sigEval = @(i,uLev,s2p) forecastError(i,uLev,s2p,AX,omgK,kap, ...
+omgK = max(AX.omega + (1-kap)*(AX.gu.*AX.ubar + AX.gr.*AX.dbar), 1e-6);
+sigEval = @(i,uLev,duRamp,s2p) forecastError(i,uLev,duRamp,s2p,AX,omgK,kap, ...
     cfg.PolicyKappa,0.2*sigDIU(i),sigCeil(i));
 
 %% 5. Safety multiplier and the inflow-error correlation

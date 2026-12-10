@@ -1,6 +1,6 @@
-# Native six-hour release-only inflow fit
+# Native six-hour release-and-ramp inflow fit
 
-Train: water years 2018-22. Holdout: 2023-25. Inflow remains at its native six-hour timestamps; upstream hourly release is sampled at the paper's exact 10/2/4-hour travel lags. No ramp covariate is fitted.
+Train: water years 2018-22. Holdout: 2023-25. Inflow remains at its native six-hour timestamps; upstream hourly release is sampled at the paper's exact 10/2/4-hour travel lags. Ramp is the absolute one-hour change in upstream total outflow at the same lagged timestamp.
 
 The source field is labelled `RFC-FCST`; confirm external provenance before describing it as a USGS observation.
 
@@ -15,29 +15,29 @@ The source field is labelled `RFC-FCST`; confirm external provenance before desc
 
 ## ARCH-X model
 
-| Unit | omega* | alpha | gamma* | sigma DIU (kcfs) | cov95 |
-|---|---:|---:|---:|---:|---:|
-| MCN | 0.885 | 0.113 | 0.000 | 8.03 | 0.960 |
-| JDA | 0.588 | 0.199 | 0.913 | 7.95 | 0.959 |
-| TDA | 0.441 | 0.195 | 1.585 | 8.07 | 0.950 |
-| BON | 0.612 | 0.174 | 0.954 | 7.86 | 0.952 |
+| Unit | omega* | alpha | gamma release* | gamma ramp* | sigma DIU (kcfs) | cov95 |
+|---|---:|---:|---:|---:|---:|---:|
+| MCN | 0.885 | 0.113 | 0.000 | 0.000 | 8.03 | 0.960 |
+| JDA | 0.494 | 0.205 | 0.865 | 1.120 | 7.95 | 0.957 |
+| TDA | 0.400 | 0.186 | 1.453 | 1.750 | 8.07 | 0.946 |
+| BON | 0.572 | 0.175 | 0.961 | 0.409 | 7.86 | 0.951 |
 
 ## Time-scale comparison
 
 The hourly rows are a sensitivity test only and are not exported to the controller.
 
-| Unit | Native R² | Hourly R² | Native sigma | Hourly sigma | Native gamma* | Hourly gamma* |
+| Unit | Native R² | Hourly R² | Native sigma | Hourly sigma | Native ramp gamma* | Hourly ramp gamma* |
 |---|---:|---:|---:|---:|---:|---:|
 | MCN | 0.985 | 1.000 | 8.03 | 1.34 | 0.000 | 0.000 |
-| JDA | 0.987 | 1.000 | 7.95 | 1.37 | 0.913 | 0.126 |
-| TDA | 0.983 | 0.999 | 8.07 | 1.38 | 1.585 | 0.112 |
-| BON | 0.986 | 1.000 | 7.86 | 1.35 | 0.954 | 0.036 |
+| JDA | 0.987 | 1.000 | 7.95 | 1.37 | 1.120 | 0.000 |
+| TDA | 0.983 | 0.999 | 8.07 | 1.38 | 1.750 | 0.000 |
+| BON | 0.986 | 1.000 | 7.86 | 1.35 | 0.409 | 0.372 |
 
-The hourly fit is not a valid bridge: deterministic interpolation makes adjacent values nearly identical, reducing sigma to about 1.35 kcfs and largely removing the fitted release effect.
+The hourly fit is not a valid bridge: deterministic interpolation makes adjacent values nearly identical, reducing sigma to about 1.35 kcfs and materially changing the fitted exogenous effects.
 
 ## Gate
 
-All eight optimizations converged. Native holdout coverage is 0.950-0.960; the largest modeled negative-inflow probability is 0.020%.
+All eight optimizations converged. Native holdout coverage is 0.946-0.960; the largest modeled negative-inflow probability is 0.014%.
 
 Holdout residual correlation:
 

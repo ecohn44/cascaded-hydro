@@ -12,8 +12,8 @@
   `docs/revision_progress_report.md`, not in parallel production code.
 - Keep generated fitting artifacts limited to `data/archx_params.csv`,
   `validation/inflow_fit_summary.csv`, and `validation/inflow_fit_report.md`.
-- Use the native six-hour release-only coefficients directly in the hourly
+- Use the native six-hour release-and-ramp coefficients directly in the hourly
   simulator; do not add interpolation or a separate six-hour update clock.
-- Release-only ARCH-X is the sole inflow uncertainty implementation. Do not
+- Release-and-ramp ARCH-X is the sole inflow uncertainty implementation. Do not
   restore the legacy binned ramp-sigma model or a `SigmaModel` switch.
 - `single-period/` is legacy and out of scope unless the user explicitly asks.

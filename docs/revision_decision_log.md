@@ -49,10 +49,11 @@ Bridge (agreed framing): Section II shows decision-dependent uncertainty exists 
 | D12 | Which distribution the simulated "world" uses | ⏳ | see §6 |
 | D13 | Correlation must be kept in the SSH proof (no R = I simplification for the final claim) | ✅ | σ fixed at the start of each rolling-horizon solve |
 | D14 | GMM enters SSH as a **joint** 4-dam mixture (F = Σ w_k · Genz_k), not per-dam margins + Gaussian copula | ✅ | copula route fails the convexity condition for our fits; see `docs/ssh_gmm_formulation.tex` |
-| D15 | ARCH-X conditions on upstream release level only; no release-ramp covariate | ✅ | matches manuscript Eq. (4c) and the validated candidate fit |
+| D15 | ARCH-X conditions on upstream release level only; no release-ramp covariate | superseded by D19 | release-only R3 test collapsed the DDU-DIU separation; the requested R4 audit restores a fitted ramp term |
 | D16 | Promote the native 6 h release-only variance parameters on the revision branch before rerunning results | ✅ integration | Python and MATLAB Tier 1 pass; 48 h Gurobi DIU/DDU smoke passes. The 6 h-fit/hourly-dispatch approximation remains to be assessed before paper-result reruns. |
 | D17 | Do not use linear interpolation to create an hourly fitting sample | ✅ | It produces artificial persistence (R² 0.999-1.000), sigma near 1.35 kcfs, and greatly attenuated release dependence. |
 | D18 | Apply the native 6 h release-only fit at each hourly simulation step | ✅ | Deliberate approximation chosen to remain close to the manuscript; do not add interpolation or a separate uncertainty clock. |
+| D19 | Test a native 6 h release-and-ramp ARCH-X model using the same paper mean and exact travel lags | ✅ integration; MATLAB gate pending | Fit the absolute one-hour upstream release change at the lagged release timestamp. Use the estimated coefficient as-is, with no tuning toward the prior result. New tag: `BPA_HL2_R4_TH0000400`. |
 
 ---
 
@@ -124,7 +125,7 @@ Why A is not a "no difference" result: the existing world's tail quantiles (±2.
 | `fitting/fitInflow.py` | sole maintained inflow fitter; writes active ARCH-X parameters and compact validation artifacts |
 | `fitting/individualDistributions.ipynb` | individual residual-distribution analysis |
 | `fitting/jointDistributions.ipynb` | joint residual-distribution analysis |
-| `data/archx_params.csv` | active release-only ARCH-X parameters |
+| `data/archx_params.csv` | active release-and-ramp ARCH-X parameters |
 | `data/inputs.mat` | existing hourly simulation inputs; unchanged in this fitting step |
 | `data/conditioned_shocks.mat`, `data/scenario_bank_*.mat` | simulation world |
 | `docs/ssh_gmm_formulation.tex/.pdf` | what is proven for SSH under non-Gaussian errors; explicit joint-GMM SSH formulation |

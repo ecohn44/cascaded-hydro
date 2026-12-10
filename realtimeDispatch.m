@@ -207,7 +207,7 @@ trackBelow = ctx.trackBelow;
                 for jj=0:k0
                     tt=min(t0+jj-AX.tau(i),T-1);
                     uLev=C.upReleaseExo(max(tt,0)+1);
-                    [sg,s2prev]=sigEval(i,uLev,s2prev);
+                    [sg,s2prev]=sigEval(i,uLev,0,s2prev);
                     marginKnown=marginKnown+z*KAF*scale*sg;
                     sdConst(i,k)=sdConst(i,k)+KAF*scale*sg;
                 end
@@ -219,21 +219,19 @@ trackBelow = ctx.trackBelow;
                 for jj=0:k0
                     src=jj-AX.tau(i);
                     if j==0 || src<0
-                        if i==1
-                            tt=min(t0+jj-AX.tau(i),T-1);
-                            uLev=C.upReleaseExo(max(tt,0)+1);
-                        else
-                            tt=t0+src;
-                            uLev=known_out(j,tt);
-                        end
-                        [sg,s2prev]=sigEval(i,uLev,s2prev);
+                        tt=t0+src;
+                        uLev=known_out(j,tt);
+                        duRamp=abs(uLev-known_out(j,tt-1));
+                        [sg,s2prev]=sigEval(i,uLev,duRamp,s2prev);
                         marginKnown=marginKnown+z*KAF*scale*sg;
                         sdConst(i,k)=sdConst(i,k)+KAF*scale*sg;
                     else
                         % Fixed upstream release level from the preceding
                         % rolling plan, shifted one hour.
                         mLook=src+1;
-                        [sg,s2prev]=sigEval(i,plan_release(j,mLook),s2prev);
+                        uLev=plan_release(j,mLook);
+                        duRamp=abs(uLev-plan_release(j,mLook-1));
+                        [sg,s2prev]=sigEval(i,uLev,duRamp,s2prev);
                         marginKnown=marginKnown+z*KAF*scale*sg;
                         sdConst(i,k)=sdConst(i,k)+KAF*scale*sg;
                     end
