@@ -1,0 +1,516 @@
+--- PAGE 1 ---
+11.4. Application to Serially Linked Reservoir iSystem Design 331 
+Numerical example. We consider the case of I = 2, L = 10, k1 = 2, k2 = 5, k3 = 7, 
+k4 = 8, A = 0.12; N = 10, i1 = 2, h = 3, h = 5, i4 = 7, is = 9, 'Y = 0.15. These 
+are obtained from past history. Let furthermore p = 0.8, d2 = 3d1 and D = R(I). 
+The sequence Sl, S2, S3,'" is chosen to be 1, 1/5, 1/25. The initial values of M1 and 
+M2 are chosen as some values between 0.6C and 0.8C. The procedure is stopped 
+when the change in the subsequent optimal objective function values is less than 
+0.01. The final S becomes 1/125 and M1 = 0.32C, M2 = 0.19C are accepted as the 
+components of the optimal solution. This means that 32% of the total demand for 
+the first basic material and. 19% of the second one have to be on hand initially to 
+serve the continuous production, in an optimal way. 
+11.4 Application to Serially Linked Reservoir System 
+Design 
+Engineering design problems frequently result in stochastic programming problems, 
+in particular in those where probabilistic constraint is used. In fact, the engineer-
+ing installations are supposed to work with a prescribed (high) probability so that 
+optimization has to be carried out subject to this and some other deterministic con-
+straints. 
+In this section, a reservoir system design problem will be presented briefly. For a 
+more detailed description, see Prekopa (1973c) and Prekopa, Rapcsak, Zsuffa (1978). 
+Assume that in a river basin a certain number of sites are appointed as possible 
+sites for reservoir building. The reservoirs then serve areas around them and areas 
+corresponding to downstream reservoirs in the course of a few number of periods that 
+can be, e.g., the months of irrigation in a year following the winter period when all 
+reservoirs are filled up so that past history from previous months has no influence on 
+the system. 
+Time is subdivided into a finite number of periods. Water inputs are assumed to 
+occur in the beginning of every period in accordance with the river system topology. 
+If a reservoir is full, then the additional water overflows to downstream reservoirs. 
+No more water is released from upstream reservoirs to downstream reservoirs at these 
+times. 
+We assume that demands occur at the end of every period. To every reservoir, 
+there corresponds an area (and vice versa) that will be served any time to the extent of 
+the actual water content of the reservoir. If some of the demands remain unsatisfied, 
+then upstream reservoirs help downstream reservoirs so that the remaining water 
+should be kept in the most upstream reservoirs. There is a unique algorithm for 
+doing it. Starting from the farthest downstream reservoir in the upstream direction, 
+we aggregate subsequently the unsatisfied demands and try to satisfy them by the 
+water in the first nonempty reservoir. If this is not possible, then we proceed similarly 
+in the upstream direction. If the whole system can meet the total demand, then this 
+procedure stops at a certain point. We have satisfied the demands found so far and 
+no further unsatisfied demand exists. We will prescribe a large probability for which 
+we will be able to do this. 
+
+--- PAGE 2 ---
+332 Chapter 11. Programming under Probabilistic Constraint 
+Finally, we assume that if the system is unable to meet the total demand in a 
+certain period, then a penalty occurs that is a function of the unsatisfied part of the 
+demand. The penalty function may be different in the case of different periods. 
+Let us introduce the following notations: 
+r -the number of sitesj 
+Ki -the unknown capacity of reservoir ij 
+Vi -the prescribed constant upper bound for Kij 
+n -the number of periodsj 
+z!O) -the initial water content of reservoir ij 
+z!j) -the water content of reservoir i at the end of the jth period provided 
+that there is no unsatisfied demand in the course of the n periodsj these 
+quantities may take on negative values too, and the physical interpretation 
+for this case will be given laterj 
+-the direct input into reservoir i in the jth periodj 
+y!j) -the direct demand against reservoir i in the jth periodj 
+q(j)(.) -the penalty function of unsatisfied demand in the jth periodj 
+ci(Ki) -the building cost of reservoir i as a function of its capacitYj 
+where i = 1,2, ... ,r and j = 1,2, ... ,n. 
+The , y!j) are assumed to be random variables but for a moment let us fix them 
+at some of their values. These, together with the z!O) and Ki are nr + 2r variables. 
+In the practical problems usually one can set z!O) = K;, i = 1,2, ... , r or we can 
+assume the z!O) to be constant. The z!j) will be defined recursively as functions of 
+the above mentioned variables. Assume that ... , z!j-l) are already 
+defined. Then we introduce , ... , and ... , by the 
+relations 
+= 0 
+= + + xV) _ min( + + xV) K-) o 0 0-1 0 0 0-1 0' 0 (11.4.1) 
+= min ( z!j-l) + + K; ) 
+for i = 1,2, ... , rand j = 1,2, ... , n. The is the amount of water remaining in 
+reservoir i at the beginning of period j and the g!j) is the amount of water overflown 
+at reservoir i in period j before the demand occurs. Introducing further the quantities 
+dV) = hV) -yV) . 1 2 . 1 2 o 0 0" = , , ... , rj J = , , ... , n (11.4.2) 
+
+--- PAGE 3 ---
+11.4. Application to Serially Linked Reservoir System Design 333 
+we define ... , z}J) by the equalities 
+(11.4.3) 
+where i = 2, ... ,r and j = 1,2, ... ,n. 
+The above physical interpretation of the quantities 9;j), z;j) is correct only 
+if 0 for j = 1,2, ... , n, i.e., there is no unsatisfied demand in the tours of the n 
+periods. Looking at (11.4.3), we can say that all demands will be met in the course 
+of the n periods if and only if the following inequalities are satisfied: 
+We also introduce the variables 
+{ 
+(j) 
+J.l(j) = -Zl' 
+0, 
+if < 0 
+otherwise 
+(11.4.5) 
+for j = 1,2, ... , n to denote the unsatisfied demands in the subsequent periods. 
+The reservoir system design stochastic programming problem can then be formu-
+lated in the following manner: 
+Min { t. ,,(K,) + t. E [ q(j) (pUl) 1 } 
+subject to 
+p ( 0, + 0, ... , + + ... + d}j) 0, j = 1,2, ... , n ) p 
+0::; Ki::; Vi, i = 1,2, ... ,r. 
+(11.4.6) 
+It is instructive to write down the relations (11.4.4) for the case of n = 1 and r = 2. 
+We will omit the superscript j from where it can only be equal to 1. Then 
+the inequalities (11.4.4) take the following form 
+min ( + Xl> KI) -YI 0 
+. [ (0) (0) . (0) ] mm Z2 + X2 + Zl + Xl -mm(zl + Xl, Kd, K2 (11.4.7) 
+-min( + Xl, KI) -YI -Y2 O. 
+The second constraint in (11.4.7) can equivalently be written as 
+(11.4.8) 
+
+--- PAGE 4 ---
+334 Chapter 11. Programming under Probabilistic Constraint 
+The minimum of concave functions is again concave. It follows from this fact that 
+the functions standing on the left hand sides in inequalities (11.4.7) (substituting the 
+second constraint by (11.4.8)) are concave functions of the eight variables 
+Xl, X2, YI, Y2, Kt, K2• This is true in general and we express it by 
+Theorem 11.4.1 The functions ... , +dWI + ... +d}j) are concave 
+. th 2 + . bl (0) (j) (j) K . 1 2 . 1 2 zn e r rnvarza eszi ,Xi 'Yi' i,Z= , , ... ,r,J= , , ... ,n. 
+The proof ofthis theorem can be found in Prekopa (1973c). From Theorem 11.4.1 
+and Theorem 10.2.1 we derive 
+Theorem 11.4.2 If yJj), i = 1,2, ... , r; j = 1,2, ... , n have a logconcave joint 
+probability distribution, then 
+is a logconcave function of the variables zJO), Ki, i = 1,2, ... , r. 
+Regarding the penalty term in the objective function, the following theorem holds 
+Theorem 11.4.3 If ql, q2, ... , q(n) are non-decreasing concave functions, then the 
+expectations 
+E [ (j) ( ()))] . -1 2 q p, , J-" ... ,n 
+are concave functions of the variables z!O), Ki, i = 1,2, ... , r. 
+Proof. Theorem 11.4.1 and the definition of j = 1,2, ... ,n imply that all 
+are concave functions of the variables z}O), Ki, i = 1,2, ... ,r. Then by (11.4.5), 
+p,l, p,2, .•. , p,(m) are concave functions of the same variables. From this the concavity 
+of ql (p,l) , q2 (p,2), •.. , q(n) (p,(n)) and their expectations readily follow. 0 
+Thus we see that if the building costs allow the objective function of problem 
+(11.4.6) to be convex, in other words, if the first sum in the objective function is a 
+convex function of Kt, K2, ••• , Kr, then for a wide class of probability distributions 
+regarding the water inputs and the demands, problem (11.4.6) is a convex program-
+ming problem. 
+Numerical Example. The following example arose from the first implementation 
+work of the reservoir system design model described in the previous section. We 
+have three periods, June, July, August and twelve random variables which will be de-
+d h b JUll JUll JUll Jun Jul Jul Jul Jul Aug Aug Aug Aug W note ere y Xl , Yl , X2 , Y2 , Xl , YI , X2 , Y2 , Xl , YI , x2 , Y2 . e 
+assume that = Kt, = K2• We assume further that our twelve variables have 
+a joint normal distribution with the following expectations, variances and correlation 
+matrix; 
+
+--- PAGE 5 ---
+11.4. Application to Serially Linked Reservoir System Design 335 
+Expectations m3 Standard Deviations m3 
+xJun I 464,822 186,984 
+yfun 215,760 327,120 
+xJun 2 929,644 373,960 
+152,033 275,890 
+xJul I 320,576 266,040 
+ylul 433,608 243,600 
+xJul 2 641,152 532,080 
+396,225 205,450 
+Aug 
+xl 266,040 234,368 
+Aug 
+YI 484,416 214,368 
+Aug x2 532,080 511,060 
+Aug 
+Y2 407,965 180,796 
+1.00 0.10 0.80 0.05 0.60 0.12 0.50 0.06 0040 0.06 0.30 0.03 
+1.00 0.05 0.80 0.12 0.25 0.10 0.23 0.08 0.02 0.05 0.00 
+1.00 0.13 0.55 0.15 0.68 0.13 0.50 0.00 0.52 0.00 
+1.00 0.15 0.20 0.13 0.18 0.06 0.00 0.06 0.00 
+1.00 0.10 0.80 0.09 0.70 0.00 0.65 0.00 
+R= 1.00 0.09 0.70 0.15 0.20 0.13 0.02 1.00 0.10 0.65 0.00 0.70 0.00 
+1.00 0.13 0.18 0.10 0.20 
+1.00 0.10 0.80 0.08 
+1.00 0.10 0.85 
+1.00 0.10 
+1.00 
+where the order of the random variables is the same as before. We have furthermore 
+VI = 1, 500,000 m3 
+V2 = 2,500,000 m3 
+cI(Kt) = { KI, 500,000 + OA(KI -500,000), if 0::; K I ::; 500,00 if KI > 500,000 
+{ 
+OA5K2, 
+c2(K2) = 450,000+ 0.6(K2 -1,000,000), 
+750,000 + 0.8(K2 -1,500,000), 
+if 0::; K2 ::; 1,000,000 
+if 1,000,000 < K2::; 1,500,000 
+if K2> 1,500,000, 
+
+--- PAGE 6 ---
+336 Chapter 11. Programming under Probabilistic Constraint 
+where the unit cost is measured in some unit. Finally, p = 0.8. Our problem is the 
+following: 
+Min {cI(Kt} + c2(K2) } 
+subject to 
+( 
+0, 
+P 0, 
+i3) > 0 1 - , 
+0$ K1 $ VI 
+0$ K2 $ V2. 
+(11.4.9) 
+Note that cI(K1) is not a convex function. However, the values 0 $ K1 $ 0.5.106 
+are automatically discarded since the probabilistic constraint is not satisfied even if 
+we choose K2 = V2. Thus, we may restrict ourselves to the half line K1 0.5.106• 
+In this case cI(K1) is linear, hence also convex. The unconstrained minimization 
+procedures have to be carried out for the function 
+c1(K1) + c2(K2) 
+-8 {In(p -0.8) + In K1 + In K2 + In(1.5· 106 -K1) + In(2.5· 106 -K2) } 
+in the cases of given 8 values forming a decreasing sequence and approaching zero. 
+Three unconstrained optimizations had to be performed. The corresponding t 
+values were 81 = 1,82 = 1/5,83 = 1/25. The initial solution is 
+The corresponding value of the probabilistic constraining function is 0.984. The 
+second (third) unconstrained optimization started with the optimal solution of the 
+first (second) optimization. 
+The Hook-Jeaves method performed (see, e.g., Kowalik, and Osborne (1968)), 
+which is used to solve the unconstrained problems, 7,2,1 iterations, respectively. The 
+stopping rule was formulated in terms of changes in the variables in the consecutive 
+steps. 
+As the optimal solution, we received the following values 
+K10pt = 1.046289. 106 m3 
+K20pt = 0.611206 . 106m3. 
+At these values the probabilistic constraint holds with equality sign i.e. 0.8 is the 
+reliability level of these reservoir capacities. The total building cost is 99.3556 . 104 
+units. 
+
+--- PAGE 7 ---
+11.5. The Use of a. Supporting Hyperpla.ne Method 337 
+11.5 The Use of a Supporting Hyperplane Method 
+The method, presented in this section and applied to the probabilistic constrained sto-
+chastic programming problem, is a refinement of the cutting plane method of Kelley 
+(1960) and Cheney and Goldstein (1959). It is related to the "supporting hyperplane 
+method" of Veinott (1967), but the two methods are different. Veinott assumes that 
+an infinite sequence of hyperplanes and corresponding half spaces are given in ad-
+vance, so that the intersection of the half spaces equals the set of feasible solutions 
+and each hyperplane is a supporting hyperplane of it. Our method, however, gener-
+ates the supporting hyperplanes in the course of the procedure but their intersection 
+is not necessarily the same as the set of feasible solutions. The use of this method in 
+the stochastic programming framework is presented by and Szantai (1978). 
+Below we describe the method for the general nonlinear programming problem and 
+then specialize it to the probabilistic constrained stochastic programming problem. 
+Assume that concerning the problem 
+Min h(a:) 
+subject to (11.5.1) 
+i=O,I, ... ,m, 
+the following conditions hold. 
+(1) There exists a bounded convex polyhedron Kl such that 
+{ a: I hi( a:) 0, i = 0, 1, ... , m } C Kl. 
+(2) The functions -h, ho, hI, ... , hm are quasi-concave and have continuous gra-
+dients in Kl. 
+(3) There exists a feasible ZI such that hi{ZI) > 0, for every hi which are nonlinear 
+(O:5i:5m). 
+The method consists of two phases 
+Phase 1. Find a vector zl satisfying (3). 
+Phase II. The 8th iteration has two steps. 
+Step 1. Solve the problem 
+Min h(a:) 
+subject to 
+a: E K8, 
+(11.5.2) 
+where K8 is a bounded convex polyhedron. Let a:8 be an optimal solution to problem 
+(11.5.2). If hi(a:8) 0, i = O,l, ... ,m, then a:8 is an optimal solution to problem 
+(11.5.1). Otherwise go to Step 2. 
+Step 2. Let AS be the largest>. (0 :5 >. :5 1), for which we have 
+
+--- PAGE 8 ---
+338 Chapter 11. Programming under Probabilistic Constraint 
+furthermore 
+yB = ZI + A8(Z8 _ ZI) • 
+If h(yS) -h(Z8) e, then yS is an approximate solution of problem (11.1.1). Other-
+wise, select a subscript is, for which hi.(yS) = 0 holds and define 
+Go to Step 1, using s + 1 instead of s. 
+The convergence of the procedure can be proved by a slight modification of the 
+proof presented by Veinott (1967) for the convergence of the original supporting 
+hyperplane method. 
+Looking now at stochastic programming problems, we will detail the numerical 
+solution of the following problem 
+subject to 
+ho( z) = P( Tz e ) -p 0 
+Az = b 
+z o. 
+(11.5.3) 
+A FORTRAN code, termed PCSP (Probabilistic Constrained Stochastic Program-
+ming), has been developed by Szantai (1988), for the solution of problem (11.5.3), 
+where the random vector e has normal, gamma or Dirichlet distribution. 
+In problem (11.5.3) only ho is nonlinear. If the random vector e has logconcave 
+probability density function then ho is logconcave, hence also quasi-concave. If e has 
+a nondegenerate normal distribution, then ho has a continuous gradient. In case of 
+the gamma and Dirichlet distributions, there may be discontinuity in the gradient at 
+the boundary of the support of the distribution, for some special parameter values. 
+The existence of a zl such that ho(zl) > p can be checked numerically when we 
+execute the first phase, i.e., maximize ho(z) subject to Az = b, z o. For the 
+convex polyhedron Kl we can take Kl = {z I 0 z K}, where K is a vector 
+having large components. 
+The procedure can be speeded up if instead of a fixed ZI, we use varying inner 
+points. Numerical experience showed that the choices 
+are efficient in many cases. Thus, at each iteration we have an inner point Zin = ZS 
+and an outer point Zout = yB. Then we have to find that A, (0 < A < 1) for which 
+the vector 
+satisfies 
+P (Tz), e) == p. (11.5.4) 
+
+--- PAGE 9 ---
+11.5. The Use of a Supporting Hyperplane Method 339 
+Assuming that we have a method to produce lower and upper bounds for probabilities 
+of the type P(Tz e) that we designate by 1\o(Tz e) and Pup(Tz e), respec-
+tively, first we find such >'10 and >'up values for which, using the notations Zlo = Z 
+zup = Z we have 
+1\0 (TZlo e) = p -c 
+Pup (Tzup e) = p + c. 
+This allows us to restrict the search for an satisfying (11.5.4), to the interval 
+between Zlo and zup. 
+Lower and upper bounds for as well as approximations of probabilities P(Tz e) 
+can be obtained by the application of the techniques of Chapter 6. 
+Let >'half = !(>'Io + >'up) and designate the corresponding by Zhalf. Applying 
+the interval bisection algorithm to find >. and Z we use a modified stopping rule in 
+the following manner. Choose a tolerance level e. 
+If P(TZhalf e) p + e, then let >'up = >'half and repeat the bisection step. 
+If P(TZhalf e) $ p -2e, then let >'10 = >'half and repeat the bisection step. 
+If p -2e < P(TZhalf 2: e) $ p -e, then stop; Zhalf satisfies the prescribed tolerance. 
+If p-e < P(TZhalf e) < p+e, then evaluate more accurately the probability in this 
+last inequality, by increasing the sample size in the simulation or use improved 
+bounds for the probability. Having the new probability Pnew, we proceed as 
+follows. 
+If Pnew(TZhalf e) > p, then set >'up = >'half and repeat the bisection. 
+If Pnew(TZhalf e) $ p, then stop; Zhalf is the desired vector with the prescribed 
+tolerance. 
+In the first phase we solve the probability maximization problem 
+Max P( Tz 2: e) 
+subject to 
+Az =b 
+Z 2: o. 
+(11.5.5) 
+Here we have a logconcave function to be maximized subject to linear constraints. 
+If we take the logarithm of the objective function, it becomes concave. Since the 
+gradients of the objective function can be computed, standard methods which solve 
+linearly constrained nonlinear programming problems are capable to solve problem 
+(11.5.5). 
+Another water management case study involving probabilistic constraints is pre-
+sented by Dupacova, Gaivoronski, Kos and Szantai (1991). In that paper various 
+methods, including the stochastic quasigradient method, are described to solve the 
+problem. 
+
+--- PAGE 10 ---
+340 Chapter 11. Programming under Probabilistic Constraint 
+11.6 Numerical Examples 
+To illustrate the method described in Section 11.5 and to show how the optimum 
+value and the optimal solution vary as the problem parameters are changed, we 
+present numerical examples. 
+The first example concerns a reservoir system design problem, where the reservoirs 
+serve to protect a downstream area by retaining the flood. For a more general for-
+mulation of the problem see Prekopa and Szantai (1978b). Here we present a simple, 
+two-reservoir problem. The two reservoirs, having capacities Xl and X2, respectively, 
+are capable to retain the flood, coming simultaneously from two different sources in 
+quantities 6 and 6, respectively, if and only if 
+Xl + X2?: 6 + 6 
+X2?: 6. 
+If 6 and 6 are random variables, e.g., the flood threatens regularly, once in a year, 
+say, and the protection of the downstream area is of principal importance, then it is 
+reasonable to formulate the reservoir system design problem as the following proba-
+bilistic constrained stochastic programming problem 
+Min c(xt, X2) 
+subject to 
+p( Xl + X2 ?: 6 + 6 ) ?: P 
+X2?: 6 
+(11.6.1) 
+where C(Xl' X2) is the cost of building the reservoirs, p is a fixed (large) probability, and 
+VI, V2 are some upper bounds. We assume that C(Xt,X2) = ClXl +C2X2; furthermore, 
+6 and 6 have joint normal distribution with expectations E(6) = JLl! E(6) = JL2, 
+standard deviations D(6) = 0'1, D(6) = 0'2, and correlation coefficient p. The 
+following table shows the results for different parameter values. 
+The results of the first four iterations and the optimal solution corresponding to 
+problem # 8 in Table 11.6.1 are displayed in Table 11.6.2. The outer point in Iteration 
+11 is accepted as the optimal solution. We remark that the deterministic solution, 
+i.e., replacing the random variables by their expectations, is Xlopt = 1, X20pt = 2. 
+The corresponding probability level that we obtain if we plug these values into the 
+constraining function of the probabilistic constraint, is only 0.4262. 
+
+--- PAGE 11 ---
+11.6. Numerical Examples 341 
+Table 11.6.1 
+# J.tl 0'1 J.t2 0'2 P P lit V2 Cl C2 Xlopt X20pt opt. val. 
+1 1 0.1 2 0.2 0 0.9 0.8 2.5 2 1 0.787 2.5 4.074 
+2 1 0.1 2 0.2 -0.8 0.9 0.8 2.5 2 1 0.672 2.5 3.844 
+3 1 0.1 2 0.2 0.8 0.9 0.8 2.5 2 1 Infeasible 
+4 1 0.1 2 0.2 0 0.9 0.8 2.5 1 2 0.8 2.487 5.774 
+5 1 0.1 2 0.2 -0.8 0.9 0.8 2.5 1 2 0.8 2.374 5.548 
+6 1 0.1 2 0 .. 2 0.8 0.9 0.8 2.5 1 2 Infeasible 
+7 1 0.1 2 0.2 0 0.99 2 5 1 2 1.053 2.497 6.047 
+8 1 0.1 2 0.2 -0.8 0.99 2 5 1 2 0.858 2.488 5.824 
+9 1 0.1 2 0.2 0.8 0.99 2 5 1 2 1.197 2.485 6.167 
+10 1 0.1 2 0.2 0 0.99 0.8 3 1 2 0.8 2.720 6.244 
+11 1 0.1 2 0.2 -0.8 0.99 0.8 3 1 2 0.8 2.521 5.842 
+12 1 0.1 2 0.2 0.8 0.99 0.8 3 1 2 0.8 2.866 6.532 
+Table 11.6.2 
+Details ofthe solution of problem # 8 (in Table 11.6.1) 
+Iteration 1 Xl x2 Probability Obj. f. 
+Inner point 2.000 5.000 0.999999 12.000 
+Limit point 0.985 2.462 0.989533 5.909 
+Outer point 0.000 0.000 0.000000 0.000 
+coeff. 1 coeff. 2 RHS 
+Cutting plane 0.068 13.468 33.262 
+Iteration 2 Xl X2 Probability Obj. f. 
+Inner point 1.492 3.731 0.999999 8.954 
+Limit point 0.456 2.854 0.989533 6.163 
+Outer point 0.000 2.467 0.000036 4.935 
+coeff. 1 coeff. 2 RHS 
+Cutting plane 20.040 20.040 66.365 
+
+--- PAGE 12 ---
+342 Chapter 11. Programming under Probabilistic Constraint 
+Iteration 3 Xl X2 Probability Obj. f. 
+Inner point 1.147 3.439 0.999999 8.024 
+Limit point 0.853 2.483 0.989541 5.819 
+Outer point 0.847 2.463 0.984728 5.773 
+coeff. 1 coeff. 2 RHS 
+Cutting plane 8.110 16,306 47.441 
+Iteration -4 Xl X2 Probability Obj. f. 
+Inner point 1.074 3.200 0.999999 7.473 
+Limit point 0.803 2.516 0.989538 5.834 
+Outer point 0.801 2.509 0.987794 5.819 
+coeff. 1 coeff. 2 RHS 
+Cutting plane 14.424 18.359 57.807 
+Optimal solution obtained in Iteration 11, with e = 0.0001, as the outer point 
+Xl = 0.858, X2 = 2.488, Prob. = 0.989925, Obj. f. = 5.824. 
+The second problem is taken from Szantai (1988). 
+Suppose that a coffee company is marketing three different coffee blends: No's 1, 
+2, and 3, for which the following quality requirements are prescribed (measured in 
+some units): 
+No.1 No. 2 No. 3 
+acidity 3.5 4.0 5.0 
+caffeine 2.8 2.2 2.4 
+liquoring value 7.0 6.0 5.0 
+hardness 2.5 3.0 7.8 
+aroma 7.0 5.0 4.0 
+The demand for the three blends during the coming month is estimated as 
+blend No.1 
+blend No.2 
+blend No.3 
+3,000 pounds 
+40,000 pounds 
+20,000 pounds 
+On the first day of a month the available supply of green coffees was limited to 8 
+different types having characteristics given in the following table. 
+
+--- PAGE 13 ---
+11.6. Numerical Examples 343 
+green price available acidity percent liquoring hardness aroma 
+coffee per supply in (pH) caffeine value index index 
+type pound pounds content 
+type 1 0.35 25,000 4.0 1.8 6 2 8 
+type 2 0.20 75,000 4.5 1.0 5 7 4 
+type 3 0.44 5,000 3.0 3.0 8 2 7 
+type 4 0.41 20,000 4.0 2.0 6 2 7 
+type 5 0.36 5,000 3.5 1.5 6 3 9 
+type 6 0.34 4,000 3.6 1.1 6 4 7 
+type 7 0.36 5,000 3.2 1.4 6 3 8 
+type 8 0.19 100,000 5.1 1.7 5 9 
+The company wants to determine an optimal combination of the available green 
+coffees for the coming month's roasting operation. The demands are assumed to 
+have joint normal distribution with expectations equal to the forecast values. It is 
+assumed that unsatisfied demand causes considerable damage to the company's future 
+market performance, hence it is required that all demands should be satisfiable by a 
+prescribed large probability p. Let Xij designate the amount of the ith green coffee 
+in blend j. Using some scaling, the following probabilistic constrained stochastic 
+programming problem is formulated: 
+Min (350 Xll + 200 X21 + 440 X31 + 410 X41 + 360 XSI + 340 X61 + 360 X71 + 190 XSI 
++ 350 X12 + 200 Xn + 440 X32 + 410 X42 + 360 XS2 + 340 X62 + 360 Xn + 190 XS2 
++ 350 X13 + 200 X23 + 440 X33 + 410 X43 + 360 XS3 + 340 X63 + 360 X73 + 190 XS3 ) 
+subject to 
+Xll + X12 + X13 25 
+X21 + X22 + X23 75 
+X31 + X32 + X33 5 
+X41 + X42 + X43 20 
+XSI + XS2 + XS3 5 
+X61 + X62 + X63 4 
+X71 + Xn + X73 5 
+XSI + XS2 + XS3 100 
+
+--- PAGE 14 ---
+344 Chapter 11. Programming under Probabilistic Constraint 
+0.5 XII + X21 -0.5 X31 + 0.5 X41 + 0.1 X61 -0.3 X71 + 1.6 X81 ::; 0 
+XlI -1.8 X21 + 0.2 X31 -0.8 X41 -1.5 XSI -1. 7 X61 -1.4 X71 -1.1 X81 :5 0 
+X31 - XSI - X61 - X71 - 2 X81 2: 0 
+-0.5 XlI + 4.5 X21 -0.5 X31 -0.5 X41 + 0.5 XSI + 1.5 X61 + 0.5 X71 + 6.5 X81 :5 0 
++ 2XSI X71 - 6 X81 2: 0 
+0.5 X22- -0.5 XS2 -0.4 X62 -0.8 X72 + 1.1 x82:5 0 
+-0.4 X12 -1.2 X22 + 0.8 X32 -0.2 X42 -0.7 XS2 -1.1 X62 -0.8 X72 -0.5 X82 :5 0 
+X22 + 2X32 
+X12 + 4X22- X32 - + 
+3 X12- X22 + 2 X32 + 2 X42 + 4 XS2 + 2 X62 + 3 X72 - 4 X82 2: 0 
+X13 -0.5 X23 - 2 X33 - X43 -1.5 XS3 -1.4 X63 -1.8 X73 + 0.1 x83:5 0 
+-0.6 X13 -1.4 X23 + 0.6 X33 -0.4 X43 -0.9 XS3 -1.3 X63 - X73 -0.7 x83:5 0 
+X13 + 3X33+ 
+-5.8 X13 -0.8 X23 -5.8 X33 -5.8 X43 -4.8 XS3 -3.8 X63 -4.8 X73 + 1.2 X83 :5 0 
+4 X13 + 3 X33 + 3 X43 + 5 XS3 + 3 X63 + 4 X73 - 3x832: 0 
+(
+XlI + X21 + X31 + X41 + XSI + X61 + X71 + X81 2: 6 ) 
+P X12 + X22 + X32 + X42 + XS2 + X62 + X72 + X82 2: 6 2: p, 
+X13 + X23 + X33 + X43 + XS3 + X63 + X73 + X83 2: X3 
+where the random variables 6,6,6 are normally distributed with expected values 
+E(6) = 3, E(6) = 40, E(6) = 20 
+and variances 
+Var(6) = 0.25, Var(6) = 25, Var(6) = 9. 
+To provide more than one test problem, three different correlation matrices are given 
+R, [ 0\ 
+0.1 
+01 1 [ 0 n R, [ 011 0.1 0.1 1 1 °i9 , R2 = 1 1 -0.9 0.1 0.9 0 0.1 -0.9 1 
+Some results concerning these test problems are: 
+probability optimum 
+1. Positive correlations (RJ) level value 
+deterministic problem 0.228 18500.0 
+stochastic problem No.1 0.9 22564.0 
+stochastic problem No. 2 0.95 23603.6 
+stochastic problem No.3 0.99 25500.6 

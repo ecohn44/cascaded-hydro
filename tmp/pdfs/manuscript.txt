@@ -1,0 +1,1473 @@
+--- PAGE 1 ---
+IEEE TRANSACTIONS ON SUSTAINABLE ENERGY , VOL. XX, NO. XX, XXXX 1
+Real-time Coordination of Cascaded Hydropower
+under Decision-Dependent Uncertainty
+Eliza Cohn,Student Member, IEEE, Ning Qi,Member, IEEE, Upmanu Lall, and Bolun Xu,Member, IEEE
+Abstract—This study proposes a real-time control framework
+for cascaded hydropower systems that incorporates decision-
+dependent uncertainty (DDU) to capture the coupling of
+streamflow uncertainties across reservoirs. The framework
+jointly models exogenous forecast errors and endogenous
+uncertainty propagation, characterizing the dependence between
+upstream releases and downstream inflow variability through
+a heteroskedastic variance model conditioned on past forecast
+errors and releases. We formulate a rolling-horizon joint chance-
+constrained optimization under DDU to ensure reliable cascade
+hydropower dispatch, with storage-reference tracking to address
+the future water value and a McCormick relaxation of the
+nonconvex head. We develop a tractable supporting hyperplane
+algorithm that decouples uncertainty from decisions across time
+steps and directly enforces the joint chance constraint under
+DDU at the prescribed risk level. We establish the convergence of
+the proposed method and characterize its adaptive risk allocation
+behavior. Case studies on the Lower Columbia River demonstrate
+that incorporating DDU reduces the integrated violation index by
+up to 34.2% and increases total generation by up to 12.8 GWh
+over a year relative to decision-independent uncertainty (DIU).
+Sensitivity and scalability analyses across Monte Carlo inflow
+scenarios further demonstrate the value of the framework for
+reliable real-time cascaded hydropower operations.
+Index Terms—Cascaded hydropower, real-time dispatch,
+decision-dependent uncertainty, inflow forecast, joint chance-
+constrained optimization.
+I. INTRODUCTION
+Hydropower accounts for 27% of U.S. renewable electricity
+generation and provides essential water-management services,
+including flood control, irrigation, and water supply [1],
+making it a critical component of the energy–water nexus and a
+flexible low-carbon resource in the evolving power system [2].
+Cascaded hydropower represents a major class of hydropower
+resources, where multiple units along a river are hydraulically
+coupled through streamflow propagation and reservoir storage
+dynamics. Hydropower operations have traditionally relied
+on long-term planning over monthly or seasonal horizons.
+However, growing participation in real-time electricity and
+ancillary service markets [3], [4] demands dispatch policies
+at hourly timescales that ensure reliable generation while
+meeting multi-purpose water-management constraints.
+This work was supported by the National Science Foundation Graduate
+Research Fellowship under Grant No. DGE-2036197 and by the Department
+of Energy under Grant No. DE-EE0011385.(Corresponding author: Ning Qi)
+Eliza Cohn, Ning Qi, and Bolun Xu are with the Department of Earth
+and Environmental Engineering, Columbia University, New York, NY 10027
+USA (e-mail:{ec3766,nq2176,bx2177}@columbia.edu).
+Upmanu Lall is with the School of Complex Adaptive Systems, Arizona
+State University, Tempe, AZ 85287 USA (e-mail: ulall@asu.edu).
+Real-time cascaded hydropower dispatch faces the challenge
+of coordinating upstream and downstream releases under ex-
+ogenous and endogenous uncertainties. Exogenous uncertainty
+arises from weather variability and seasonal hydrologic con-
+ditions, which affect natural inflows independently of system
+operations. Endogenous uncertainty is fundamentally different
+as upstream release decisions reshape the downstream inflow
+distribution: travel time and channel storage shift the mean
+inflow, while streamflow forecast errors grow with flow mag-
+nitude [5] and travel times vary with flow [6]. Capturing these
+uncertainties requires modeling the spatial-temporal coupling
+of streamflows across the cascade, a task that has been ap-
+proached differently by the hydrology and power system com-
+munities. Hydrological studies model streamflow uncertainties
+through stochastic processes such as nonparametric Markovian
+simulations [7], Bayesian frameworks [8], ensemble fore-
+casts [9], and integrated forecasting–optimization systems that
+capture spatial–temporal correlations [10]. However, the com-
+putational cost of detailed hydrological models can limit their
+direct integration into short-term, large-scale dispatch [11].
+To address the tractability challenge, hydropower dispatch
+adopts either deterministic forecasts or decision-independent
+uncertainty (DIU) models [12]. Water propagation between
+cascaded reservoirs has been represented using fixed travel
+times [13], deterministic river routing [14], flow-dependent
+delays [6], and Muskingum routing [15]. With these models,
+cascade hydropower dispatch is normally formulated as two-
+stage optimizations, including robust [16], stochastic [17],
+chance-constrained [18], and distributionally robust
+optimization [19]. Two-stage methods typically focus on
+day-ahead scheduling. However, when all intraday decisions
+are grouped into a single recourse stage, the decision for an
+early interval may depend on inflows not yet observed, so
+the recourse decisions need to be updated in real time as new
+information arrives. Multi-stage methods such as stochastic
+dynamic programming (SDP) and stochastic dual dynamic
+programming (SDDP) preserve non-anticipativity through
+sequential decision making. SDP discretizes the reservoir
+states and thus suffers from the curse of dimensionality as the
+number of reservoirs grows [20]. SDDP avoids this discretiza-
+tion by approximating the future cost function with sampled
+cutting planes [21], but requires convex stage problems, so
+nonconvex hydropower models need integer extensions [22].
+Both compute their policies from uncertainty representations
+estimated offline, limiting their direct application to real-time
+dispatch where forecasts must be continuously updated [23].
+These limitations motivate online optimization methods that
+leverage continuously updated uncertainty information from
+
+--- PAGE 2 ---
+IEEE TRANSACTIONS ON SUSTAINABLE ENERGY , VOL. XX, NO. XX, XXXX 2
+forecasts or real-time observations. Model predictive control
+(MPC) is widely used for real-time hydropower dispatch, re-
+peatedly solving a receding-horizon optimization problem with
+updated forecasts [3], [24], [25]. However, the performance
+of MPC depends heavily on forecast quality. Other online ap-
+proaches include reinforcement learning, which learns dispatch
+policies from data to enable fast online inference [26]–[28], but
+requires extensive offline training and offers no explicit guar-
+antee that reservoir limits are met at a prescribed reliability
+level. Online convex optimization updates decisions sequen-
+tially with provable regret bounds [29], but these guarantees
+rely on convex models. All of these approaches, offline or on-
+line, do not explicitly capture this release-dependent inflow un-
+certainty. Neglecting this endogenous coupling can underesti-
+mate downstream forecast risk in real-time cascaded operation.
+Decision-dependent uncertainty (DDU) models provide a
+tractable framework that characterizes how decisions shape
+uncertainty distributions. Recent work has applied DDU to
+power system planning and operations through robust [30],
+[31], chance-constrained [32], [33], and distributionally ro-
+bust [34], [35] formulations. Among these formulations,
+chance-constrained optimization suits reservoir dispatch: it
+meets reservoir limits with a prescribed probability, using a
+margin set by the release-dependent forecast distribution. Be-
+cause cascaded reservoirs are hydraulically coupled, their lim-
+its should hold jointly, which calls for a joint chance constraint.
+However, three gaps remain. First, existing DDU formulations
+typically employ hand-crafted dependency structures or repre-
+sentations learned offline from historical data, which map de-
+cisions to a static uncertainty description, whereas in a cascade
+the forecast variance evolves hour by hour with the latest fore-
+cast error and upstream release. Second, most DDU studies are
+primarily developed for long-term planning or day-ahead dis-
+patch [30]–[32], [35], leaving real-time dispatch with updated
+DDU underexplored. Third, the chance-constrained DDU
+dispatch in [32] handles only individual constraints, while
+supporting-hyperplane and cutting-plane methods for joint
+chance-constrained optimization in reservoir management [36]
+and hydrothermal unit commitment [37] assume DIU.
+Beyond uncertainty, real-time dispatch must stay consistent
+with longer-term plans and handle the model nonconvexity.
+Long-term planning balances hydropower generation with
+future water availability and competing water-management
+objectives [38]–[40] and values carryover storage [41], while
+hydrothermal scheduling links this long-term water valuation
+with detailed day-ahead scheduling and hourly pricing [42]–
+[44]. Participation in day-ahead and contract markets further
+adds opportunity costs to real-time releases [45]. In real-time
+dispatch, this future value is typically carried by storage
+plans or by water values from SDP over Markov-chain
+models [38], [40]. Storage plans either from historical
+reference or day-ahead plan provide a tractable real-time
+proxy for the future value of water but ignore real-time
+hydrologic conditions updates, whereas water values inherit
+the dimensionality limits of SDP and rely on transition
+probabilities estimated offline. The hydropower generation
+function is also nonconvex, as it is the product of release and
+a storage-dependent head. Prior works usually handle this
+with piecewise linear formulations [12], [44], which are costly
+to re-solve every hour together with a joint chance constraint.
+Table I compares the related work and summarizes the
+research gaps above. Motivated by this, we propose a real-time
+coordination framework for cascaded hydropower that embeds
+an hourly updated DDU model of downstream inflow into a
+joint chance-constrained MPC, with storage-reference tracking
+to address the future water value and a McCormick relaxation
+for the nonconvex model. The contributions of this work are:
+1)Modeling:We propose a decision-dependent uncertainty
+model for cascaded hydropower to explicitly capture
+how upstream release decisions reshape downstream
+inflow uncertainty, with both the mean and the variance
+conditioned on upstream releases and updated every hour.
+2)Methodology:We formulate the real-time cascaded
+hydropower dispatch as a rolling-horizon joint chance-
+constrained optimization under DDU, with storage-
+reference tracking to address the future water value
+and a McCormick relaxation of the nonconvex head.
+We develop a Sequential Supporting Hyperplane (SSH)
+algorithm with proved convergence performance that
+decouples uncertainty from decisions across time steps
+and directly enforces the joint chance constraint under
+DDU at the prescribed risk level.
+3)Numerical study:We validate the framework with case
+studies based on the Lower Columbia River, showing
+that incorporating DDU reduces the constraint violations
+and increases total generation annually relative to DIU
+variant and state-of-the-art benchmarks. We test the
+robustness of the proposed algorithm across Monte
+Carlo inflow scenarios and its scalability by solving a
+twelve-unit cascade in under two seconds per horizon.
+We organize the remainder of the paper as follows.
+Section II presents the dispatch formulation and the DDU
+model. Section III introduces the solution algorithm for
+optimization under DDU. Section IV presents case studies
+that validate the framework and benchmark its comparative
+performance. Section V concludes the paper.
+II. FORMULATION ANDPRELIMINARIES
+We first introduce the streamflow model and its uncertainty
+characterization, developing a DDU model that captures how
+upstream releases reshape downstream inflow distributions
+in real time. We then formulate the real-time cascaded
+hydropower dispatch as a rolling-horizon joint chance-
+constrained optimization problem and provide a convex
+relaxation.
+A. Inflow Models and Uncertainty Characterization
+In real-time dispatch, the inflow uncertainty manifests as
+the forecast error around a deterministic mean prediction
+issued at each time step. We model the inflow vector
+ˆqt = [ˆq1,t,...,ˆqn,t]⊤ as multivariate Gaussian distribution:
+ˆqt =µ t +ξt,ξ t ∼ N(0,Σt)(1)
+whereµ t ∈R n is the deterministic mean forecast and
+ξt ∈R n the zero-mean forecast error with covarianceΣ t.
+
+--- PAGE 3 ---
+IEEE TRANSACTIONS ON SUSTAINABLE ENERGY , VOL. XX, NO. XX, XXXX 3
+TABLE I
+COMPARISONWITHRELATEDWORK
+References Uncertainty model Real-time
+update
+Joint chance
+constraint
+Long–short-
+coordination
+Nonconvex
+head
+Method
+[6], [12]–[15], [44] Deterministic× × ◦✓Mixed-integer linear program
+[38]–[43], [45] DIU× ×✓◦SDP, SDDP
+[18], [19], [22], [23], [36], [37] DIU× ◦ ◦ ◦Chance-constrained,
+distributionally robust, SDDP
+[3], [24]–[29] DIU, updated online✓× ◦ ◦MPC, reinforcement learning,
+online convex optimization
+[30]–[32], [34], [35] DDU, static mapping◦ × × ×Robust, chance-constrained,
+distributionally robust
+[33] DDU
+(generation boundaries)
+× × × ◦Decoupled optimization
+This paper DDU (hourly
+release-dependent inflow)
+✓
+hourly MPC
+✓
+SSH
+✓
+reference tracking
+✓
+McCormick
+Rolling-horizon joint chance-
+constrained optimization
+✓: a focus of the cited works;◦: considered in some of the cited works or in simplified form;×: not considered.
+The Gaussian assumption in (1) is adopted for its accuracy
+in modeling streamflow forecast errors add reference.
+1) Mean Forecast Model:The mean forecast for each unit
+is learned via an autoregressive model:
+µi,t =α 0 +α1qi,t−1 +β1(ui−1,t−τi +si−1,t−τi )(2)
+wherei−1indexes the upstream unit. The coefficientsα 1
+andβ 1 are estimated offline via least-squares regression.
+Including past observed inflowq i,t−1 captures the dynamics
+of the local streamflow. Upstream release is included to
+capture additional flow propagation effects. To estimate the
+travel timeτ i, we compute the correlation between the total
+upstream release and downstream inflow
+τi = argmax
+h≥0
+corr(ui−1,t−h +si−1,t−h, qi,t)(3)
+to find the hourτ i that maximizes correlation.
+2) Decision-Dependent Uncertainty (DDU) Model:The
+mean forecast residuals exhibit time-varying volatility associ-
+ated with upstream releases, consistent with streamflow fore-
+cast errors that grow with flow magnitude [5]. Fig. 1 illustrates
+this on the Lower Columbia River data used in Section IV. The
+forecast error distribution widens as upstream release increases
+(Fig. 1a), so its standard deviation grows with release (Fig. 1b),
+and a release-conditioned variance captures forecast-error
+spikes on test data (Fig. 1c). To capture this, we extend the
+autoregressive conditional heteroskedasticity framework [46]
+with upstream releases as an additional exogenous predictor
+(ARCH-X). This introduces the endogenous coupling between
+forecast variance and operational decisions that defines DDU.
+ΣDDUt =D tRDt (4a)
+Dt = diag(σDDU1,t ,...,σDDUn,t )(4b)
+(σDDUi,t )2 =ω+αe 2i,t−1 +γ(u j,t−τi +sj,t−τi )(4c)
+whereRis the constant correlation matrix with entriesρ ij
+capturing the spatial correlation of forecast residuals between
+unitsiandj, wherej=i−1. The parameters(ω, α, γ)
+are estimated via maximum likelihood on historical forecast
+residuals. The terme i,t−1 represents previous time step’s
+forecast error, measuring the difference between the observed
+value and predicted value att−1for uniti. Note thatγ
+2,000 2,600 3,100 3,600 4,100 4,600 5,500 7,600
+Upstream Release (m3/s)
+−900
+−600
+−300
+0
+300
+600
+900
+Forecast Error (m3/s)
+(a)
+Upstream	Release	(m3/s)
+2,000 2,600 3,100 3,600 4,100 4,600 5,500 7,600
+Standard	Deviation	(m3/s)
+0
+50
+100
+150
+200
+250
+300
+(b)
+Jul	10 Jul	13 Jul	16 Jul	19 Jul	22
+2024			
+Forecast	Error	(m3/s)
+-1500
+-1000
+-500
+0
+500
+1000
+1500
+DIU DDU Realized	Forecast	Error
+(c)
+Fig. 1. Empirical evidence of DDU (a) inflow forecast error distributions
+versus upstream release (b) inflow forecast error standard deviation per
+upstream release bin (c) DDU estimation of test data forecast error.
+quantifies the decision-dependent effect of upstream release
+on the next-step forecast variance.
+By updatingΣ DDUt at each rolling-horizon step, our
+forecast model couples both the meanµ t and covariance
+ΣDDUt to past upstream releases, providing a real-time, fully
+decision-dependent representation of inflow uncertainty. This
+formulation extends prior DDU work that conditions only the
+first moment on decisions [30]–[32], and integrates directly
+
+--- PAGE 4 ---
+IEEE TRANSACTIONS ON SUSTAINABLE ENERGY , VOL. XX, NO. XX, XXXX 4
+Fig. 2. Cascaded hydropower network with correlated streamflows.
+into the joint chance-constrained optimization (5).
+ARCH-X is chosen for two main reasons. First, its closed-
+form conditional variance preserves the analytical tractability
+required for chance-constrained reformulation. Second, the
+linear additive structure of (4c) provides direct interpretability
+of how forecast errors and upstream releases jointly shape the
+next-step variance, with each parameter(ω, α, γ)admitting
+a clear physical and statistical meaning. More flexible
+alternatives, such ask-nearest neighbor resampling [47] or
+neural-network forecasts [48], can capture richer nonlinear
+dependencies between release decisions and forecast variance.
+However, these methods typically lack explainable variance
+expressions and require scenario-based reformulations that
+increase the computational cost.
+B. Real-Time Cascaded Hydropower Dispatch
+The real-time joint chance-constrained dispatch problem
+for a cascaded hydropower system consists ofncascaded
+units indexed byI={1,2,...,n}is operated over the hours
+T={1,2,...,T}, as illustrated in Fig. 2. Dispatch is set under
+a rolling horizon such that at each hourt∈ Tthe problem is
+solved over the look-ahead windowH t ={t,t+1,...,t+H−1}.
+Only the decisions at the first time step are implemented,
+and the window then advances by one hour and is resolved
+with updated state and forecasts. A reference trajectoryv refi,t
+is built from historical data to guide real-time decisions,
+following [29]. The problem is stochastic because the
+inflow to each reservoir,ˆq i,t, is stochastic and follows a
+joint distribution coupled with cascade flow dynamics. The
+optimization problem is stated as follows (∀i∈ I,∀t∈ Ht):
+max
+p,v,u,s
+X
+t∈Ht
+X
+i∈I
+λtpi,t −π sp∆tsi,t −θ|v i,t −v refi,t |(5a)
+s.t.v i,t =v i,t−1 +∆t(ˆqi,t −ui,t −si,t),(5b)
+pi,t =cη igρhi(vi,t)ui,t,(5c)
+hi(vi,t) = (f0i +fivi,t)−(t 0i +ti(ui,t−1 +si,t−1)),(5d)
+Ri ≤u i,t −ui,t−1 ≤ Ri,(5e)
+U i ≤u i,t ≤ U i,(5f)
+0≤p i,t ≤ P i,(5g)
+Pˆq
+
+V i,t ≤v i,t ≤ V i,∀i∈ I
+
+≥1−ε,(5h)
+si,t ≥0(5i)
+(1)-(2), (4)
+The objective (5a) maximizes total energy generation
+revenue across all units and time steps while minimizing
+deviations from the historical reference trajectory and spill. Let
+λt ($/MWh) be the price of electricity at timet,π sp the cost
+of spilled volume ($/m 3), andθ($/m 3) be the penalty term
+for deviating from the reference trajectory. Constraint (5b)
+defines the water mass balance equation where turbine release
+is denoted byu i,t, spill ass i,t, and stochastic inflow asˆq i,t.
+∆t converts flow (m s/s) into volume (m s) with the length of
+the hourly time step of 3,600 seconds. The inflow random
+variableˆqi,t is composed of its mean forecastµ i,t, given
+in (2) and error termξ i,t given in (4). The mean forecast is
+a linear combination of the water released from the upstream
+hydropower stationi−1withτ i travel time andq i,t−1 is the
+previously observed local inflow. The nonconvex hydropower
+production (5c) calculates power production as a function of
+reservoir volume and turbine release. Note that (5c) includes
+a bilinear term which is relaxed in Section II-C to ensure
+tractability. We define the hydraulic headh i(vi,t)as the
+difference between the forebay and tailwater elevations,
+where parameters(f 0i , fi, t0i , ti)are fit from real-world data,
+following [44]. Tailwater is evaluated att−1since previous
+conditions are known to the operator. The parametersη,g,
+ρdenote the turbine efficiency, gravitational acceleration, and
+water density, respectively.c= 10 −6 denotes the conversion
+factor from watts to megawatts. Constraints (5e)–(5h) impose
+the ramping, water release, generation, and volume limits,
+respectively where[R i,Ri],[U i,U i], P i,[V i,V i]denote the
+plant-specific bounds. To maintain reservoir volume safety
+under uncertain inflows, the joint chance constraint (5h)
+ensures all reservoir volume bounds are simultaneously
+satisfied across units for each time step with1−εconfidence
+level. Constraint (5i) ensures spill is positive at all time steps.
+C. McCormick Relaxation for Hydropower Production
+The hydropower generation function exhibits non-convexity
+due to the bilinear dependence of hydraulic headh(v i,t)
+and turbine releaseu i,t. To address this, the McCormick
+approximation [49] is employed to replace the bilinear term
+in (5c) with a convex counterpart:
+pi,t ≥cη igρ(hiui,t +hi,tui −hiui)(6a)
+pi,t ≥cη igρ(hiui,t +hi,tui −hiui)(6b)
+pi,t ≤cη igρ(hiui,t +hi,tui −hiui)(6c)
+pi,t ≤cη igρ(hi,tui +hiui,t −hiui)(6d)
+This linearization is a standard method for relaxing bilinear
+terms in hydropower operations with error analysis in [49].
+
+--- PAGE 5 ---
+IEEE TRANSACTIONS ON SUSTAINABLE ENERGY , VOL. XX, NO. XX, XXXX 5
+(a) Initialization
+(0)
+t
+t
+x(0)t
+xst
+(b) Iterative refinement
+(k)
+t
+t
+xst
+x(k)t
+xt(k, * )
+F
+(c) Termination
+(K)
+t
+t
+x(K + 1)t x(K)t <
+x *t =x(K)t
+(d) DDU update
+qt
+qt + 1
+u *t
+LP solution x(k)t
+Slater point xst
+Boundary point x(k, * )t
+Optimum x *t
+Chance-feasible t
+Linear feasible (0)t
+Supporting hyperplane
+Infeasible cut off
+Fig. 3. Schematic of the proposed SSH algorithm.
+III. SOLUTIONMETHODOLOGY
+The optimal dispatch policy for the joint chance-constrained
+dispatch problem (5) under DDU is obtained using the pro-
+posed Sequential Supporting Hyperplane (SSH) method. We
+present the algorithm, establish its convergence to the global
+optimum, and characterize its adaptive risk allocation property.
+A. Sequential Supporting Hyperplane Algorithm
+Solving joint chance-constrained optimization under DDU
+over time is technically hard. Inspired by the literature [30],
+[32], the most effective way is to decouple the decision
+and uncertainty with iterative algorithm while guaranteeing
+optimality and convergence performance. In this paper, we
+propose the SSH algorithm which computes the optimal policy
+for problem (5) by solving forx t = [ut,st,vt,pt], as illustrated
+in Fig. 3. The method preserves the joint chance constraint
+by iteratively refining a polyhedral outer approximation of the
+feasible region using supporting hyperplanes. This algorithm
+is needed because the joint chance constraint is not directly
+linearizable without decomposition. Since the inflow vector is
+modeled as a multivariate Gaussian random vector, the joint
+chance constraint has a Gaussian rectangle-probability rep-
+resentation. In this context, rectangle denotes the component
+wise interval[a,b] ={x:a i ≤x i ≤b i,∀i}. ForX∼ N(µ,Σ)
+anda,b∈R n. The explicit integral form of the CDF is:
+FX (a,b) =P(a≤X≤b) =
+Z b1
+a1
+···
+Z bn
+an
+fX (t)dt(7)
+Next, we reformulate (5h) asP[V ′ ≤ ˆqt ≤ V ′]≥1−ε,
+whereV ′ = 1∆t (V −vt−1)+u t +st and V ′ = 1∆t (V−v t−1)+
+ut +s t. Combining (7) with the reformulated (5h) yields the
+probability that the volume bounds are jointly satisfied.
+F(V ′(xt),V ′(xt)) = 1(2π) n2 | ˆΣt| 12
+Z V ′1
+V ′1
+···
+Z V ′n
+V ′n
+e− 12 (x−µ)⊤ ˆΣ−1t (x−µ)dx
+(8)
+At each time step, then-dimensional Gaussian rectangle
+probability in (8) using Genz’s code [50], and its gradient is
+computed by finite differences. Therefore, horizon length in-
+creases the number of evaluations but not the CDF dimension.
+We note the probability under DDU depends on system
+decisions. To represent this, we defineφ(x t) :R4n →[0,1]as
+φ(xt) =F(V ′(xt),V ′(xt)) =P[V ′ ≤ ˆqt ≤ V ′](9)
+which denotes the joint probability that system decisionsx t
+and the realization of the inflow random variable ˆqt keep the
+reservoir volume within bounds. An important property of the
+multivariate Gaussian CDF is log-concave, the feasible region
+is convex and can therefore be approximated using supporting
+hyperplanes. We now introduce the algorithm which consists
+of four components: 1) initialization, 2) iterative refinement
+through cutting-planes, 3) termination, and 4) DDU updates.
+1)Initialization:At each time stept:
+a) Solve (5) without the chance constraint (5h) to
+obtain the initial LP solutionx (0)t . This solution
+maximizes (5a) under the deterministic linear
+constraints (5b), (5d)–(5g), and (5i), with the inflow
+in (5b) set to its mean forecast and (5c) replaced by
+its McCormick relaxation.
+b) Initialize the constraint matrices(A (0)t ,b (0)t )←
+(At,bt), whereA t,bt denote deterministic coefficient
+matrices and vectors that encode the deterministic
+linear constraints given in Step 1(a).
+c) Construct a Slater pointx slt = [u slt ,s slt ,v slt ,p slt ]
+such that it satisfies the deterministic constraints
+Atxslt ≤b t and its joint probability strictly exceeds
+the targetφ(x slt )>1−ε. We obtain it from solving:
+max
+xt,δ≥0
+δ(10a)
+s.t.A txt ≤b t,(10b)
+V ′i,t +zˆσi,t +δ≤µ i,t,∀i∈ I, t∈ Ht (10c)
+µi,t ≤ V
+′
+i,t −zˆσi,t −δ,∀i∈ I, t∈ Ht (10d)
+wherez= Φ −1(1−ε/(2n))andˆσ 2i,t = (Σt)ii from (1).
+If (10) has a positive optimal valueδ ⋆,x slt is a Slater
+point, with the proof given in Lemma 1. If no point is
+found, then the time step is counted as not meeting the
+reliability target (as in Fig. 9) and the unit setsu i,t = 0.
+2)Iterative Refinement:At each iterationk:
+a) Compute a convex combination between the current
+solutionx (k)t and the feasible pointx slt
+x(k,∗)t = (1−λ∗)x(k)t +λ∗xslt
+whereλ ∗ ∈(0,1]is computed by a bisection line
+search such thatx (k,∗)t lies on the boundary of the
+
+--- PAGE 6 ---
+IEEE TRANSACTIONS ON SUSTAINABLE ENERGY , VOL. XX, NO. XX, XXXX 6
+chance constrained feasible region with toleranceδ
+defined by1−ε≤φ(x (k,∗)t )≤1−ε+δ.
+b) Evaluate the gradient∇φatx (k,∗)t . Since the feasible
+region{x t |φ(x t)≥1−ε}is a superlevel set of
+φ(xt), the linear constraint
+∇φ(x(k,∗)t )⊤(xt −x(k,∗)t )≥0
+defines a supporting hyperplane atx (k,∗)t .
+c) Append the new hyperplane to the constraint set:
+A(k+1)t =
+"
+A(k)t
+∇φ(x(k,∗)t )⊤
+#
+,b (k+1)t =
+"
+b(k)t
+∇φ(x(k,∗)t )x(k,∗)t
+#
+which yields the refined feasible regionF (k+1)t .
+d) Solve the linear program over the updated region:
+x(k+1)t = argmaxnpt  A(k+1)t xt ≤b (k+1)t o
+3)Termination:The iterations stop when consecutive
+solutions satisfy
+∥x(k+1)t −x(k)t ∥∞< ϵ
+4)DDU Updates:The final solution is set tox ∗t =x (k)t .
+The covarianceΣ DDU is updated via (4c) using the
+implemented releaseu ∗t , thereby propagating decision
+dependence to the next step.
+B. Theoretical Analysis
+Theorem 1(Convergence).The SSH algorithm terminates af-
+ter a finite number of iterationsKwith∥x (K+1)t −x(K)t ∥∞< ϵ
+and returnsx ∗t =x (K)t as anϵ-optimal solution to (5).
+Theorem 1 establishes the key algorithmic guarantee: for
+any prescribed toleranceϵ, the SSH algorithm is guaranteed
+to terminate within a finite number of iterations with an
+ϵ-optimal solution. The solution convergence to the algorithm
+relies on two structural properties (a) the chance-constrained
+feasible regionΩ t is convex due to the log-concavity of
+the multivariate Gaussian CDF, and (b) the sequence of
+supporting hyperplane cuts constructs nested polyhedral outer
+approximationsF (k)t that monotonically shrink towardΩ t.
+The Slater point construction (10) provides the strictly feasible
+interior point required for both the line-search step in the
+algorithm and the convergence proof. This guarantee makes
+SSH suitable for real-time dispatch with rolling-horizon
+updates, where bounded computation time at each step is
+essential. The proof is provided in Appendix B. SSH extends
+to convex MINLP formulations but uses linear subproblems
+here for real-time efficiency. General nonconvex models
+would sacrifice its global convergence guarantee [51].
+Proposition 1(Risk allocation under steady-state).Under
+steady-state conditions, the SSH risk allocation is equally
+distributed across units, i.e.,lim t→∞εSSHi,t → εn.
+Symmetric steady-state refers to conditions where releases
+vary negligibly over time and the uncertainty distributions
+and operating bounds are symmetric across units. The proof
+of the adaptive risk allocation is provided in Appendix C.
+Proposition 1 establishes a consistency property: in
+equilibrium with symmetric operating conditions, the SSH
+risk allocation reduces to the uniform allocationε/2nused
+by classical Bonferroni-based approximations [52]. However,
+cascaded hydropower systems rarely operate at steady state
+in practice. Streamflow exhibits persistent non-stationarity
+driven by seasonal hydrologic cycles, weather variability, and
+increasingly frequent climate extremes such as droughts and
+floods. Under these transient regimes, units face heterogeneous
+risk exposures: downstream units experience amplified inflow
+uncertainty following upstream releases, and constrained units
+approach their volume bounds at different rates. Fixed uniform
+allocations become overly conservative for units operating
+in the interior and insufficiently protective for units near
+the boundary. SSH addresses this by dynamically allocating
+risk based on the CDF gradient or allocating uniform risk
+under the symmetric steady-state conditions, as shown in
+Proposition 1. This adaptability is particularly valuable for
+real-time dispatch under climate variability, where transient
+disturbances dominate operational performance.
+C. Bonferroni Solution Algorithm
+The Bonferroni approximation provides a benchmark
+for the SSH algorithm by decomposing the joint chance
+constraint intoindividual chance constraints. Each individual
+constraint is reformulated exactly by its Gaussian quantile,
+distributing the total risk budgetεuniformly across units
+such thatε BONi =ε/2nfor each time step. The complete
+derivation is given in Appendix A.
+IV. NUMERICALSTUDIES
+A. Setup
+We consider a cascaded hydropower system that models
+the four lower hydropower reservoirs in the Columbia River
+Basin, which listed in cascade order are the McNary, John
+Day, Dalles, and Bonneville Dam. The nameplate capacity
+of the units are 980, 2160, 1878, and 1227 MW respectively,
+and each are modeled with an 88% generating efficiency. The
+minimum and maximum turbine flow rates for each reservoir
+are [1274, 6612], [1266, 9333], [1076, 8293], and [824, 7377]
+m3/s. The ramp-up and ramp-down rates are [-1167, 1201],
+[-1555, 1587], [-1376, 1387], and [-1076, 1011] m 3/s/hr,
+respectively. The real-time dispatch problem is solved in
+receding horizon over a 24-hour look-ahead window across
+the full 2024 year of 8760 hours. The Columbia River Basin
+system and operating data is available online. 1
+We treat the hydropower cascade as a regulated price-taker
+operating under the energy rates published by Bonneville
+Power Administration (BPA) [53]. Because the BPA does not
+currently participate in an organized day-ahead market, the
+published monthly heavy load hours (HLH) and light load
+hours (LLH) rates are used to construct the hourly price signal
+λt. Fig. 4 shows the underlying rates for each month, where
+HLH occurs from 06:00-22:00 Pacific time from Monday to
+Saturday, all other hours are LLH. Modeling detailed market
+1Data Available: https://www.nwd.usace.army.mil/columbia-river/
+
+--- PAGE 7 ---
+IEEE TRANSACTIONS ON SUSTAINABLE ENERGY , VOL. XX, NO. XX, XXXX 7
+Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec
+$/MWh
+0
+20
+40
+60
+80
+Heavy	Load	Hour
+Light	Load	Hour
+Fig. 4. Bonneville Power Administration heavy load and light load monthly
+energy rates for regional hydropower contracts.
+Jan Mar May Jul Sep Nov
+Inflow	(m3/s)
+0
+5000
+10000
+15000
+10-90%
+Mean
+Fig. 5. Seasonal streamflow hydrograph for the Lower Columbia River.
+mechanisms, price settlement uncertainty, and the correlation
+between price and inflow is left for future work. The cost
+of spill is fixed atπ sp = 0.40$ per10 6 m3, acting as a
+tie-breaking penalty to discourage unnecessary spill.
+This case study simulates 2024 water year (WY2024) from
+October 2023 to September 2024, capturing low-flow periods
+during the fall and high flow periods during the summer. This
+setting makes system performance highly sensitive to inflow
+uncertainty because forecast errors directly increase the risk of
+constraint violations. All case studies are coded in MATLAB
+and solved by Gurobi 12.02 solver. The programming
+environment is Apple M3 4.1 GHz CPU and 16 GB of RAM 2.
+B. Inflow Model Learning
+We fit the inflow models of Section II-A to hourly records
+of the four projects. The ARCH-X parameters are estimated
+on eight water years of residuals from 2018–2025, which
+include70,080hourly observations per project. Fig. 5 shows
+the seasonal hydrograph of the Lower Columbia River, with
+low flows in the fall and high flows in the summer.
+Table II lists the normalized fits of the mean model (2).
+Autoregressive coefficientsα 1 close to one indicate strong
+hourly inflow persistence that benefits from real-time state
+updates, and the estimated travel times are 10, 3, and 4 hours
+for John Day, The Dalles, and Bonneville. Although the mean
+model explains most of the inflow variation (R 2 ≥0.96), the
+remaining residual spread varies with upstream release, as
+shown in Fig. 1.
+Table III lists the normalized ARCH-X fits of (4c). The
+release coefficientγis positive for the three downstream units
+and zero for McNary, which uses local inflow. Goodness of fit
+is measured by cov 95, the fraction of standardized residuals
+et/σt falling within±1.96; the fitted models cover 92–95%
+of the residuals against the nominal 95%.
+2The code and data used in this study is available at:
+https://github.com/ecohn44/cascaded-hydro
+TABLE II
+MEANSTREAMFLOWMODELNORMALIZEDFITS
+Unit Damα 0 α1 β1 τ(hr)R 2
+1 McNary ∗ 0.000 1.000 0.000 – 0.981
+2 John Day 0.426 0.929 0.069 10 0.974
+3 The Dalles 1.369 1.037 -0.044 2 0.964
+4 Bonneville 0.401 1.006 -0.009 4 0.993
+∗Upstream unit uses local inflow.
+TABLE III
+ARCH-XCONDITIONAL-VARIANCE NORMALIZED FITS
+Damω α γcov 95
+McNary 0.632 0.441 0.00 0.931
+John Day 0.447 0.239 5.17 0.922
+The Dalles 0.100 0.061 10.73 0.918
+Bonneville 0.190 0.352 8.79 0.945
+Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec
+Monthly	Mean	Storage	(106	m3)
+120
+140
+160
+180
+200
+220
+P10	floor
+Reference
+3	=	100
+3	=	200
+3	=	400
+3	=	800
+Fig. 6. Optimal policy trajectories under DDU for the monthly average
+volumes. The blue trajectory is the reference, the dashed line is theP 10
+lower envelope, and the shaded region below is for violations.
+The DIU benchmark follows the common practice of
+characterizing the residual covariance as a constant matrix
+estimated offline from historical forecast residuals:
+ΣDIU = 1Th −1
+ThX
+t=1
+(et −¯e)(et −¯e)⊤ (11a)
+σDIU = pdiag(ΣDIU)(11b)
+wheree t = (e 1,t, ... , en,t)⊤ is the historical residual
+vector,T h the sample size, and ¯ethe empirical
+mean. The resulting per-unit standard deviations are
+σDIUi = [397.1,218.6,226.4,238.3]m 3/s, held constant at
+each hour. This fixed covariance can underestimate forecast
+risk during high-release periods and impose excessive
+conservatism during low-release periods.
+C. Policy Testing under Stochastic Streamflows
+To compare the performance of different uncertainty
+frameworksm, we perform Monte Carlo simulations under
+stochastic inflow conditions. System reliability is quantified
+using the integrated violation index (IVI), which measures the
+cumulative reservoir volume violations over the simulation
+horizon.C (m) is the associated cost of the constraint violation.
+IV I(m) = 1S
+SX
+s=1
+NX
+i=1
+TX
+t=1
+max
+
+Vi,t −v (s)i,t ,0 (12a)
+
+--- PAGE 8 ---
+IEEE TRANSACTIONS ON SUSTAINABLE ENERGY , VOL. XX, NO. XX, XXXX 8
+TABLE IV
+DDUVSDIU GENERATION, VIOLATIONS, REVENUE,ANDPENALTIES
+UNDERSSHFORθ= 400OVER ERROR TOLERANCEε.
+εModel Generation IVI Revenue Penalty
+(GWh) (10 6 m3) (M$) (k$)
+0.01 DIU 26,606.1 1,707.1 1,032.8 567
+DDU 26,618.3 1,137.3 1,033.6 291
+0.05 DIU 26,597.9 2,111.7 1,032.2 919
+DDU 26,608.9 1,650.4 1,033.0 554
+0.10 DIU 26,594.5 2,247.4 1,031.9 1,116
+DDU 26,602.4 1,846.5 1,032.6 778
+0.15 DIU 26,592.7 2,626.1 1,031.8 1,448
+DDU 26,601.9 1,942.7 1,032.5 941
+0.20 DIU 26,589.6 2,631.0 1,031.6 1,657
+DDU 26,597.3 2,142.6 1,032.2 1,188
+0.25 DIU 26,588.2 2,742.0 1,031.5 1,826
+DDU 26,596.8 2,215.3 1,032.1 1,452
+C (m) = 1S
+SX
+s=1
+NX
+i=1
+TX
+t=1
+λtcηigρhi(v(s)i,t )ucur,(s)i,t (12b)
+where Vi,t is theP 10 envelope andv (s)i,t is the storage realized
+after recourse. For each Monte Carlo scenarios= 1,...,S:
+1) Sample the forecast errorse (s)i,t ∼ N(0,Σt)
+2) Construct the stochastic inflow trajectoryq (s)i,t =µ i,t +e(s)i,t
+3) Simulate˜v (s)i,t =v (s)i,t−1 +∆t(q(s)i,t −u(m)∗i,t −s(m)∗i,t ).
+4) Apply recourse to˜vif the realized trajectory is infeasible
+by curtailing release (u cur,(s)i,t ) or increasing spill.
+5) Record the total energy production, constraint violations
+IVI (12a) and cost of curtailment (12b) under the
+sampled trajectory.
+Table IV summarizes the policy performance over the full
+water year under the paired inflow scenarios. DDU achieves
+the highest cumulative generation because it maintains the
+highest forebay elevations during steady state operation, result-
+ing in improved generation efficiency. Solve time for each 24-
+hour horizon ranged from 175 to 194 (ms). We show that DDU
+earns more revenue at everyεand forgoes less generation to
+recourse release cuts, proving the reliability it gains is not paid
+for in output. This result highlights how decision-dependent
+uncertainty implicitly values stored water and promotes water
+conservation within a real-time dispatch framework. Fig. 7 ex-
+tends the comparison across tracking weightsθand confidence
+levels1−ε: DDU increases generation by 5.9–12.8 GWh and
+reduces IVI by 13.4–34.2% in every setting. Fig. 6 shows the
+impact of the tracking weightθ. We selectθ= 400to balance
+volume protection and dispatch flexibility. Sensitivity analyses
+useε= 0.05to provide a nominal 95% joint reliability guaran-
+tee, consistent with a conventional operational risk tolerance.
+Fig. 8 illustrates the optimal release policies realized over
+two weeks in different seasons. Because energy is valued at
+the BPA load-shaping rate, release tracks the price signal until
+storage becomes constrained. Under DIU, the margin carried
+above the floor is fixed regardless of operation, so the policy
+draws the pool down to the operating floor and crosses below
+it when a disruption arrives. In contrast, the DDU policy
+TABLE V
+REAL-TIME DISPATCH BENCHMARKS FORθ= 400ANDε= 0.05AVERAGED
+OVER INFLOW SCENARIOS.
+FormulationzEnergy IVI Solve
+(GWh) (10 6 m3) (ms)
+Deterministic0 26,567.0 4,428 42.6
+Robust2.234 26,599.3 1,815 42.8
+Scenario-based2.261 26,599.7 1,922 35.9
+Chance-constrained (DIU)2.241 26,600.2 1,771 31.0
+Chance-constrained (DDU)2.241 26,608.6 1,365 31.4
+responds more conservatively by reducing release earlier and
+maintaining higher forebay elevations, providing additional
+storage margins, remaining above the floor in both windows.
+D. Benchmarking Uncertainty Formulations
+The proposed approach is benchmarked against well-
+established real-time dispatch strategies widely adopted in
+both the literature and industry [54]. Letξ i,t denote the
+inflow forecast error at unitiand timet, andζ i =ξ i,t/Si,t
+is its standardized form, whereS i,t = ∆tσi,t be the standard
+deviation of the volume forecast error in m3. Each formulation
+enforces the volume constraint differently:
+V i ≤v i,t ≤ V i deterministic (13a)
+V i ≤v i,t +Si,tζi ≤ V i robust(∀ζ∈Ξ)(13b)
+V i ≤v i,t +Si,tZ (s)i ≤ V i scenario-based(∀s∈ S)(13c)
+Pξ
+
+V i ≤v i,t ≤ V i
+
+≥1−εjoint chance constr. (13d)
+The deterministic formulation ignores uncertainty and has
+no explicit safety buffer in the volume constraints. Robust
+optimization protects against every realizationζ∈Ξ, where
+Ξis the robust set. Scenario-based optimization considers
+a finite sample of uncertainty realizationsS={ξ (s)},
+whereZ (s)i contains the draws ofζ i. Chance-constrained
+optimization modelsξdirectly by its probability distribution
+and permits constraint violations within violation budgetε.
+Table V reports benchmark performance and mean solution
+time per 24-hour horizon. We set each method to guarantee
+the same reliability,1−ε= 0.95. For robust optimization this
+requiresΦ(Γ) n = 0.95andΓ = 2.234, which was determined
+from sweepingΓfrom1to3. For scenario-based optimization
+we set|S|= 10 3, the point at which redrawing the sample
+changes the multiplierzby less than0.05. The multipliers
+zdiffer slightly because each method reaches the target
+differently, delivering0.950,0.951and0.953. Note that the
+Bonferroni approximation was used for exact control ofz.
+The benchmarks carry the constant DIU forecast variance,
+since robust and scenario-based optimization fix their sets
+and samples before the release schedule is known. Decision-
+dependent robust and scenario formulations also exist [30].
+However, their set size or sample count does not directly
+specify reliability. The proposed chance constraint allows
+operators to set this requirement explicitly.
+
+--- PAGE 9 ---
+IEEE TRANSACTIONS ON SUSTAINABLE ENERGY , VOL. XX, NO. XX, XXXX 9
+5.874 6.276 8.311 6.791 10.791 12.164
+8.594 7.752 9.196 7.874 11.016 12.195
+6.773 9.419 9.937 9.859 8.414 12.767
+8.212 6.293 8.727 7.039 8.818 10.823
+Chance-constraint	confidence	1	-	0
+75% 80% 85% 90% 95% 99%
+3	=	800
+3	=	400
+3	=	200
+3	=	100
+5
+6
+7
+8
+9
+10
+11
+12
+Generation	gain	(GWh)
+(a)
+19.0 18.1 15.4 19.8 34.2 30.6
+19.2 19.7 26.7 18.4 23.3 31.1
+21.3 21.5 18.5 13.4 20.5 32.5
+15.7 21.7 18.3 15.0 26.8 25.1
+Chance-constraint	confidence	1	-	0
+75% 80% 85% 90% 95% 99%
+3	=	800
+3	=	400
+3	=	200
+3	=	100
+15
+20
+25
+30
+Violation	reduction	(-%) (b)
+Fig. 7. Improvement of DDU relative to DIU across tracking penaltyθand uncertainty attitudeϵ. (a) Increase in total generation (GWh); (b) reduction in
+integrated violation index (IVI, %).
+The	Dalles
+Release	(102	m3/s)
+0
+20
+40
+60
+80
+Jan	31 Feb	02 Feb	04 Feb	06
+2024			
+The	Dalles
+Storage	(106	m3)
+50
+60
+70
+80
+Jun	17 Jun	19 Jun	21 Jun	23
+2024			
+DIU DDU Operating	Floor Release	Limits
+Fig. 8. Sample optimal policy trajectories for water release and reservoir state
+at The Dalles Reservoir under DIU and DDU uncertainty frameworks using
+the supporting hyperplane solution algorithm withε= 0.05andθ= 400.
+E. Sensitivity Analysis
+1) Benchmarking Solution Algorithms:The sequential
+supporting hyperplanes algorithm (SSH) and the Bonferroni
+approximation (BON) differ in how the joint budgetϵis split
+among the reservoirs. BON splits the risk budget equally
+among reservoirs at each time step, whereas SSH is more
+flexible and able to dynamically allocate the risk budget when
+different units are strained. Fig. 9 shows how many hours of
+the water year each framework meets the joint reliability target.
+Note that an infeasible hour does not mean the optimization
+solver failed, but indicates that the controller could not operate
+1−ϵ. SSH meets the target more often at every reliability level.
+2) Risk Attitude Analysis:Fig. 10 shows the sensitivity of
+system performance to the ARCH-X parameterγ, by applying
+a scaling factorκsuch that the model encodesκγ, which con-
+trols the contribution of upstream release to downstream fore-
+cast variance. Asκincreases, the DDU model assigns greater
+uncertainty to upstream release behavior. This corresponds to
+more conservative reservoir operations and higher maintained
+forebay elevations. Consequently, average energy generation
+increases while system-wide constraint violations decreases
+over all scenarios. This behavior demonstrates how decision-
+dependent uncertainty promotes risk-aware water conservation
+Joint	Reliability	Level	1	-	0	(%)
+75 80 85 90 95 99
+Reliability	Target	Met	(hrs)
+7800
+7900
+8000
+8100
+8200
+Supporting	Hyperplanes
+Bonferroni
+Fig. 9. Hours at which the joint reliability target is met over the full year
+simulation (T = 8760), under the Bonferroni approximation and supporting
+hyperplanes algorithm. The results are averaged over scenarios andθ= 400.
+Mean	Generation
+Increase	(GWh)
+0
+5
+10
+15
+Decision-Dependence	Scaling	(5)
+0 0.25 0.5 0.75 1 1.25 1.5
+Mean	IVI
+(106	m3)
+1400
+1600
+1800
+2000
+2200
+Fig. 10. Average generation increase (top) and system-wide constraint
+violation (bottom) across a scaled DDU upstream-release coefficient,
+averaged over inflow scenarios withϵ= 0.05andθ= 400. Note thatκ= 0
+recovers the DIU policy.
+without requiring explicit long-horizon optimization.
+3) Scalability:Scalability is tested by tiling the four-unit
+cascade into synthetic systems with eight and twelve units.
+Each system is simulated for test year WY2024 under DDU
+withε= 0.05andθ= 400. Solve times scale byn 2.49
+for SSH and byn 1.19 for Bonferroni. Bonferroni is the
+faster algorithm because it solves a single linear program
+with a closed-form margin, while SSH re-solves once per
+cut iteration. At twelve units, SSH requires an average of
+1.89s to solve each rolling horizon, well within the one-hour
+decision interval. Solve times differ from Table V because the
+scalability runs were executed serially while the benchmark
+
+--- PAGE 10 ---
+IEEE TRANSACTIONS ON SUSTAINABLE ENERGY , VOL. XX, NO. XX, XXXX 10
+TABLE VI
+COMPUTATIONAL COST AGAINST CASCADE SIZE.
+SSH BON
+nVars. Iters. Solve Total Solve Total
+(ms) (min) (ms) (min)
+4 960 11.2 121 21.6 24 4.1
+8 1920 29.4 635 102.0 59 9.5
+12 2880 52.9 1889 290.1 89 14.4
+runs shared the machine across seven parallel workers.
+V. CONCLUSION
+This paper develops a real-time coordination framework
+for cascaded hydropower systems under decision-dependent
+uncertainty. We explicitly model how upstream release deci-
+sions reshape downstream forecast variance while preserving
+tractable real-time dispatch. We formulate the problem as a
+rolling-horizon joint chance-constrained optimization program
+and develop a sequential supporting hyperplane algorithm to
+solve it. Numerical studies based on Lower Columbia River
+streamflow data demonstrate that incorporating decision-
+dependent uncertainty reduces the integrated violation index
+by up to 34.2% and increases total generation by up to 12.8
+GWh relative to DIU over a year of tested settings.
+The proposed framework addresses the growing need
+for uncertainty-aware coordination of cascaded hydropower
+systems. Increasing climate variability and market partici-
+pation require operators to continuously balance reliability,
+water conservation, and energy production under uncertain
+streamflow conditions. The proposed DDU framework
+enables more adaptive and risk-aware reservoir operation and
+can complement longer-term planning by updating release-
+dependent inflow uncertainty during real-time dispatch. Future
+work will extend the framework to larger reservoir networks,
+seasonal planning goals, and integration with electricity
+market participation under real-time bidding. These directions
+will be used to support more active hydropower participation
+in modern electricity markets while improving the resilience
+and flexibility of low-carbon power systems.
+REFERENCES
+[1] M. M. J. Roc ´ıo Ur´ıa-Mart´ınez, “U.S. hydropower market report (2023
+edition),” Oak Ridge National Laboratory, Tech. Rep., 2023.
+[2] D. Kan, T. Jin, R. Zao, and S. Yin, “A low-carbon microgrid evaluation
+index system adapted to the new power system,” inProc. 2024 IEEE
+Int. Conf. Electr. Energy Convers. Syst. Control (IEECSC), Shanghai,
+China, 2024, pp. 318–322.
+[3] C. Su, L. Li, T. Zhang, Q. Sui, and Y . Yang, “A real-time scheduling
+framework of cascade hydropower-photovoltaic power complementary
+systems based on model predictive control,”Applied Energy, vol. 392,
+p. 126023, 2025.
+[4] H. Shi, Y . Teng, Z. Hu, G. Chen, L. Ding, X. Zeng, P. Pan, and
+B. Chen, “Coordinated control strategy and engineering application of
+fsc-vspsu in generation state,”Protection and Control of Modern Power
+Systems, vol. 11, no. 2, pp. 77–88, 2026.
+[5] G. Schoups and J. A. Vrugt, “A formal likelihood function for
+parameter and predictive inference of hydrologic models with
+correlated, heteroscedastic, and non-Gaussian errors,”Water Resour.
+Res., vol. 46, no. 10, Oct. 2010.
+[6] X. Ge, S. Xia, W.-J. Lee, and C. Y . Chung, “A successive approximation
+approach for short-term cascaded hydro scheduling with variable water
+flow delay,”Electric Power Syst. Res., vol. 154, pp. 213–222, Jan. 2018.
+[7] A. Sharma, D. G. Tarboton, and U. Lall, “Streamflow simulation: A
+nonparametric approach,”Water resources research, vol. 33, no. 2, pp.
+291–308, 1997.
+[8] Y . Liu, C. Ji, Y . Wang, Y . Zhang, X. Hou, and H. Ma, “Consideration
+of streamflow forecast uncertainty in the development of short-term
+hydropower station optimal operation schemes: A novel approach based
+on mean-variance theory,”J. Clean. Prod., vol. 304, no. 126929, p.
+126929, Jul. 2021.
+[9] B. A. Faber and J. R. Stedinger, “Reservoir optimization using sampling
+SDP with ensemble streamflow prediction (ESP) forecasts,”J. Hydrol.
+(Amst.), vol. 249, no. 1-4, pp. 113–133, Aug. 2001.
+[10] S. Buhan, D. K ¨uc ¸¨uk, M. S. C ¸ inar, U. G¨uvengir, T. Demirci, Y . Yilmaz,
+F. Malkoc ¸, E. Emino˘glu, and M. U. Yildirim, “A scalable river flow fore-
+cast and basin optimization system for hydropower plants,”IEEE Trans-
+actions on Sustainable Energy, vol. 11, no. 4, pp. 2220–2229, 2020.
+[11] X. Ding, X. Mo, J. Zhou, S. Bi, B. Jia, and X. Liao, “Long-term
+scheduling of cascade reservoirs considering inflow forecasting
+uncertainty based on a disaggregation model,”Water Resour. Manage.,
+vol. 35, no. 2, pp. 645–660, Jan. 2021.
+[12] J. Kong, H. I. Skjelbred, and O. B. Fosso, “An overview on formulations
+and optimization methods for the unit-based short-term hydro scheduling
+problem,”Electric Power Syst. Res., vol. 178, no. 106027, p. 106027,
+Jan. 2020.
+[13] B. Tong, Q. Zhai, and X. Guan, “An MILP based formulation for
+short-term hydro generation scheduling with analysis of the linearization
+effects on solution feasibility,”IEEE Trans. Power Syst., vol. 28, no. 4,
+pp. 3588–3599, Nov. 2013.
+[14] A. L. Diniz and T. M. Souza, “Short-term hydrothermal dispatch with
+river-level and routing constraints,”IEEE Trans. Power Syst., vol. 29,
+no. 5, pp. 2427–2435, Sep. 2014.
+[15] C. Ji, Y . Liu, Y . Wang, Y . Zhang, and Y . Xie, “Considering water
+propagation impact in short-term optimal operation of cascade reservoirs
+using nested progressive optimality algorithm,”J. Hydrol. (Amst.), vol.
+602, no. 126764, p. 126764, Nov. 2021.
+[16] C. Ju, T. Ding, W. Jia, C. Mu, H. Zhang, and Y . Sun, “Two-stage robust
+unit commitment with the cascade hydropower stations retrofitted with
+pump stations,”Appl. Energy, vol. 334, no. 120675, Mar. 2023.
+[17] L. Santosuosso, S. Camal, A. Lett, G. Bontron, J. Kazempour, and
+G. Kariniotakis, “A scenario-spatial decomposition approach with
+a performance guarantee for the combined bidding of cascaded
+hydropower and renewables,”IEEE Trans. Power Syst., pp. 1–12, 2025.
+[18] J. Zhang, C. Cheng, S. Yu, and H. Su, “Chance-constrained co-
+optimization for day-ahead generation and reserve scheduling of
+cascade hydropower–variable renewable energy hybrid systems,”Appl.
+Energy, vol. 324, no. 119732, p. 119732, Oct. 2022.
+[19] M. Liu, X. Kong, J. Lian, J. Wang, and B. Yang, “Distributionally
+robust coordinated day-ahead scheduling of cascade pumped hydro
+energy storage system and DC transmission,”Appl. Energy, vol. 384,
+no. 125449, p. Not Available, Apr. 2025.
+[20] X. Wu, C. Cheng, J. R. Lund, W. Niu, and S. Miao, “Stochastic dynamic
+programming for hydropower reservoir operations with multiple local
+optima,”Journal of Hydrology, vol. 564, pp. 712–722, 2018.
+[21] A. Helseth and B. Mo, “Hydropower aggregation by spatial
+decomposition—an sddp approach,”IEEE Transactions on Sustainable
+Energy, vol. 14, no. 1, pp. 381–392, 2022.
+[22] M. N. Hjelmeland, J. Zou, A. Helseth, and S. Ahmed, “Nonconvex
+medium-term hydropower scheduling by stochastic dual dynamic
+integer programming,”IEEE Transactions on Sustainable Energy,
+vol. 10, no. 1, pp. 481–490, 2019.
+[23] X. Jin, C. Cheng, S. Cai, L. Yan, and Z. Zhao, “Using stochastic
+dual dynamic programming to design long-term operation policy
+of hydro-wind-solar energy systems considering multiple coupled
+uncertainties and end-of-year carryover storage,”Appl. Energy, vol.
+393, no. 126072, p. 126072, Sep. 2025.
+[24] A. Hamann, G. Hug, and S. Rosinski, “Real-time optimization of the
+mid-columbia hydropower system,”IEEE Trans. Power Syst., vol. 32,
+no. 1, pp. 157–165, Jan. 2017.
+[25] Z. Cai, X. Liu, C. Li, N. Tai, W. Huang, S. Huang, and J. Wei, “Dual
+alternative iteration algorithm-based hierarchical MPC strategy for
+frequency regulation control and active power allocation of wind-storage
+coupling system,”Protection and Control of Modern Power Systems,
+vol. 10, no. 6, pp. 160–175, 2025.
+[26] H. Zhang, K. Liao, J. Yang, Z. Yin, and Z. He, “Long-term and
+short-term coordinated scheduling for wind-PV-hydro-storage hybrid
+
+--- PAGE 11 ---
+IEEE TRANSACTIONS ON SUSTAINABLE ENERGY , VOL. XX, NO. XX, XXXX 11
+energy system based on deep reinforcement learning,”IEEE Trans.
+Sustain. Energy, vol. PP, no. 99, pp. 1–13, 2025.
+[27] Y . Yang, W. Pei, T. Xu, D. Wang, and A. Redouane, “Federated
+duelling deep Q-network based collaborative energy scheduling for a
+power distribution network,”Energy Conversion and Economics, vol. 6,
+no. 3, pp. 187–195, 2025.
+[28] X. Lu, J. Zhao, J. Qiu, C. Zhang, G. Lei, and J. Zhu, “Deposit and
+withdraw: Reinforcement learning-based incentive design for shared
+energy storage,”Energy Conversion and Economics, vol. 6, no. 5, pp.
+308–323, 2025.
+[29] N. Qi, Y . Baker, and B. Xu, “Online dispatch of multi-duration energy
+storage in low-carbon microgrid with explainable reference learning,”
+Applied Energy, vol. 412, p. 127725, 2026.
+[30] Y . Zhang, F. Liu, Z. Wang, Y . Su, W. Wang, and S. Feng, “Robust
+scheduling of virtual power plant under exogenous and endogenous
+uncertainties,”IEEE Trans. Power Syst., vol. 37, no. 2, pp. 1311–1325,
+Mar. 2022.
+[31] Y . Chen and W. Wei, “Robust generation dispatch with strategic
+renewable power curtailment and decision-dependent uncertainty,”IEEE
+Transactions on Power Systems, vol. 38, no. 5, pp. 4640–4654, 2022.
+[32] N. Qi, P. Pinson, M. R. Almassalkhi, L. Cheng, and Y . Zhuang,
+“Chance-constrained generic energy storage operations under decision-
+dependent uncertainty,”IEEE Transactions on Sustainable Energy,
+vol. 14, no. 4, pp. 2234–2248, 2023.
+[33] Z. Zhao, X. Wu, Y . Han, S. Liao, Y . Kang, C. Cheng, and S. Li,
+“A decision-dependent uncertainty driven decoupled optimization and
+complementary scheduling framework for cascade hydropower,”Energy
+(Oxf.), vol. 361, no. 141980, p. 141980, Oct. 2026.
+[34] A. Moreira, F. Pianc ´o, B. Fanzeres, A. Street, R. Jiang, C. Zhao, and
+M. Heleno, “Distribution system operation amidst wildfire-prone climate
+conditions under decision-dependent line availability uncertainty,”IEEE
+Trans. Power Syst., vol. 39, no. 5, pp. 6522–6538, Sep. 2024.
+[35] F. Pianc ´o, A. Moreira, B. Fanzeres, R. Jiang, C. Zhao, and M. Heleno,
+“Decision-dependent uncertainty-aware distribution system planning
+under wildfire risk,”IEEE Transactions on Power Systems, vol. 40,
+no. 6, pp. 4574–4590, 2025.
+[36] W. van Ackooij, R. Henrion, A. M ¨oller, and R. Zorgati, “Joint chance
+constrained programming for hydro reservoir management,”Optim.
+Eng., vol. 15, no. 2, pp. 509–531, Oct. 2013.
+[37] W. van Ackooij, E. C. Finardi, and G. M. Ramalho, “An exact solution
+method for the hydrothermal unit commitment under wind power
+uncertainty with joint probability constraints,”IEEE Trans. Power Syst.,
+vol. 33, no. 6, pp. 6487–6500, Nov. 2018.
+[38] M. Giuliani, J. R. Lamontagne, P. M. Reed, and A. Castelletti, “A
+state-of-the-art review of optimal reservoir control for managing
+conflicting demands in a changing world,”Water Resour. Res., vol. 57,
+no. 12, p. e2021WR029927, Dec. 2021.
+[39] E. Cohn, N. Qi, U. Lall, and B. Xu, “A lagrangian-informed long-term
+dispatch policy for coupled hydropower and photovoltaic systems,”
+in2025 IEEE Power & Energy Society General Meeting (PESGM).
+IEEE, Jul. 2025, pp. 1–5.
+[40] A. R. de Queiroz, “Stochastic hydro-thermal scheduling optimization:
+An overview,”Renew. Sustain. Energy Rev., vol. 62, pp. 382–395, Sep.
+2016.
+[41] X. Chen, Y . Liu, Z. Zhong, N. Fan, Z. Zhao, and L. Wu, “A carryover
+storage valuation framework for medium-term cascaded hydropower
+planning: A portland general electric system study,”IEEE Trans.
+Sustain. Energy, vol. 16, no. 3, pp. 1903–1918, Jul. 2025.
+[42] M. S. Fakhar, S. Liaquat, S. A. R. Kashif, A. Rasool, M. Khizer, M. A.
+Iqbal, M. A. Baig, and S. Padmanaban, “Conventional and metaheuristic
+optimization algorithms for solving short term hydrothermal scheduling
+problem: A review,”IEEE Access, vol. 9, pp. 25 993–26 025, 2021.
+[43] T. N. Santos, A. L. Diniz, C. H. Saboia, R. N. Cabral, and L. F.
+Cerqueira, “Hourly pricing and day-ahead dispatch setting in brazil:
+The dessem model,”Electric Power Syst. Res., vol. 189, no. 106709,
+p. 106709, Dec. 2020.
+[44] A. L. Diniz and M. E. P. Maceira, “A four-dimensional model of
+hydro generation for the short-term hydrothermal dispatch problem
+considering head and spillage effects,”IEEE Trans. Power Syst., vol. 23,
+no. 3, pp. 1298–1308, Aug. 2008.
+[45] H. Hankimaa, F. Oliveira, and B. Fanzeres, “The effect of multi-market
+participation on day-ahead trading of an electricity producer,” in2025
+21st International Conference on the European Energy Market (EEM).
+IEEE, May 2025, pp. 1–8.
+[46] T. Bollerslev, “Modelling the coherence in short-run nominal exchange
+rates: A multivariate generalized arch model,”Rev. Econ. Stat., vol. 72,
+no. 3, p. 498, Aug. 1990.
+[47] U. L. A. Sharma, “A nearest neighbor bootstrap for resampling
+hydrologic time series,”Water Resources Research, vol. 32, no. 3, 1996.
+[48] C. M. Zealand, D. H. Burn, and S. P. Simonovic, “Short term streamflow
+forecasting using artificial neural networks,”J. Hydrol. (Amst.), vol.
+214, no. 1-4, pp. 32–48, Jan. 1999.
+[49] M. Bynum, A. Castillo, J.-P. Watson, and C. D. Laird, “Tightening
+mccormick relaxations toward global solution of the acopf problem,”
+IEEE Transactions on Power Systems, vol. 34, no. 1, pp. 814–817, 2018.
+[50] A. Genz, “Numerical computation of multivariate normal probabilities,”
+J. Comput. Graph. Stat., vol. 1, no. 2, pp. 141–149, Jun. 1992.
+[51] J. Kronqvist, A. Lundell, and T. Westerlund, “The extended supporting
+hyperplane algorithm for convex mixed-integer nonlinear programming,”
+J. Glob. Optim., vol. 64, no. 2, pp. 249–272, Feb. 2016.
+[52] L. Yang, Y . Xu, H. Sun, and W. Wu, “Tractable convex approximations
+for distributionally robust joint chance-constrained optimal power
+flow under uncertainty,”IEEE Trans. Power Syst., vol. 37, no. 3, pp.
+1927–1941, May 2022.
+[53] Bonneville Power Administration, “2024 power rate schedules and
+general rate schedule provisions (FY 2024-2025),” US Department of
+Energy, Tech. Rep. BP-24-A-02-AP01, 2023.
+[54] L. A. Roald, D. Pozo, A. Papavasiliou, D. K. Molzahn, J. Kazempour,
+and A. Conejo, “Power systems optimization under uncertainty: A
+review of methods and applications,”Electric Power Systems Research,
+vol. 214, p. 108725, Jan. 2023.
+[55] A. Pr ´ekopa, “Boole-bonferroni inequalities and linear programming,”
+Oper. Res., vol. 36, no. 1, pp. 145–162, Feb. 1988.
+[56] A. Prekopa,Stochastic Programming, 1st ed., ser. Mathematics and Its
+Applications. Dordrecht, Netherlands: Springer, Jul. 1995.
+[57] A. Pr ´ekopa and T. Sz ´antai, “Flood control reservoir system design
+using stochastic programming,” inMathematical Programming in Use.
+Berlin, Heidelberg: Springer Berlin Heidelberg, 1978, pp. 138–151.
+APPENDIX
+A. Derivation of the Bonferroni Reformulation
+The Bonferroni reformulation replaces the joint chance
+constraint (5h) with2nindividual chance constraints,
+assigning equal riskε BONi =ε/(2n)to the lower and upper
+volume constraints at each time step. By the Boole-Bonferroni
+inequality [55], satisfying the individual constraints guarantees
+the joint chance constraint, since
+P
+h [
+i∈I
+{vi,t < Vi}∪{v i,t > V i}
+i
+≤
+X
+i∈I
+2εBONi =ε(14)
+Using the volume mass balance equation (5b), each volume
+bound can be written equivalently as a bound on the inflow,
+V ′i,t ≤ˆqi,t ≤ V ′i,t, such that
+V ′i,t = 1∆t (V i −vi,t−1)+u i,t +si,t (15a)
+V
+′
+i,t = 1∆t (V i −vi,t−1)+u i,t +si,t (15b)
+Sinceˆqi,t ∼ N(µi,t,ˆσ2i,t), whereˆσ 2i,t = (Σ t)ii is theith
+diagonal entry ofΣ t, the individual chance constraints have
+the deterministic equivalents [56]
+P[ˆqi,t ≥V ′i,t] = Φ
+ 
+µi,t −V ′i,t
+ˆσi
+!
+≥1−ε BONi (16a)
+P[ˆqi,t ≤ V
+′
+i,t] = Φ
+ 
+V
+′
+i,t −µi,t
+ˆσi
+!
+≥1−ε BONi (16b)
+Lettingz= Φ −1(1−ε BONi )gives the linear inflow bounds
+V ′i,t +zˆσi ≤µ i,t ≤ V ′i,t −zˆσi (17)
+
+--- PAGE 12 ---
+IEEE TRANSACTIONS ON SUSTAINABLE ENERGY , VOL. XX, NO. XX, XXXX 12
+Substituting back the shifted bounds gives the effective
+volume constraints for the Bonferroni approximation.
+Lemma 1.Suppose (10) is feasible with optimal valueδ ⋆.
+Ifδ ⋆ >0, its optimal solutionx slt satisfiesA txslt ≤b t and
+φ(xslt )>1−εat every hourt∈ H t, sox slt is a Slater point.
+Proof.The first condition is a constraint of (10). For the
+second, fixt∈ H t andi∈ I, with the bounds evaluated at
+xslt . Sinceˆqi,t ∼ N(µi,t,ˆσ2i,t)andΦis strictly increasing, the
+lower bound in (10) gives
+P[ˆqi,t < V′i,t] = Φ V ′i,t −µi,tˆσi,t  ≤Φ −z− δ⋆ˆσi,t  <Φ(−z) = ε2n
+and the upper bound givesP[ˆq i,t > V
+′
+i,t]< ε/(2n)in the same
+way. By Boole’s inequality,
+1−φ(x slt )≤ X
+i∈I
+
+P[ˆqi,t < V′i,t]+P[ˆqi,t > V ′i,t] < ε
+Since the hour was arbitrary,φ(x slt )>1−εthroughout the
+horizon.
+Remark:A Slater point need not exist. If (10) is infeasible
+orδ ⋆ = 0, Lemma 1 does not apply, and a point is accepted
+only if its evaluated joint probability exceeds1−ε.
+B. Proof of Theorem 1
+The proof is organized into the following three steps.
+Step 1: Convexity and monotonic refinement.Since
+ˆqt ∼ N(µt,Σ DDUt )is multivariate Gaussian, the chance-
+constrained feasible set
+Ωt ={x t :F(V ′t(xt),V ′t(xt);µt,ΣDDUt )≥1−ε}(18)
+is convex by the log-concavity of the multivariate Gaussian
+CDF [57]. The polyhedral approximationsF (k)t toΩ t,
+generated by the SSH algorithm via cutting planes, satisfy
+the monotonic nesting:
+Ωt ⊆ F(K)t ⊆ ··· ⊆ F(1)t ⊆ F(0)t (19)
+whereF (0)t ={x t :A txt ≤b t}is the deterministic linear
+feasible region of (5) obtained by ignoring (5h). The
+convexity ofΩ t makes supporting hyperplanes well-defined at
+any boundary point, which we exploit in Step 2 to refineF (k)t .
+Step 2: Hyperplane separation.Ifx (k)t /∈Ω t, i.e.,
+φ(x(k)t )<1−ε, the line search betweenx (k)t and the Slater
+pointx st yields, by continuity ofφand the intermediate value
+theorem, a pointx (k,∗)t = (1−λ∗)x(k)t +λ ∗xst withλ ∗ ∈(0,1]
+such thatφ(x (k,∗)t ) = 1−ε. Becauseφis log-concave,g t(xt) =
+log(1−ε)−logφ(x t)is convex andΩ t ={x t :g t(xt)≤0}.
+The supporting hyperplane ofg t atx (k,∗)t is equivalently
+−∇φ(x(k,∗)t )⊤xt ≤ −∇φ(x(k,∗)t )⊤x(k,∗)t (20)
+which separatesx (k)t fromΩ t. Adding this hyperplane toF (k)t
+excludesx (k)t fromF (k+1)t , ensuring strict refinement. Since
+each iteration strictly shrinks the polyhedral approximation,
+the sequence{x (k)t }cannot revisit previously infeasible
+iterates, setting up the convergence argument in Step 3.
+2 4 6 8 10 12
+Iteration
+10-3
+10-2
+kx(k+1)t ! x(k)t k1
+Transient
+Steady-State
+(a)
+Volume	Buffer	to	the	P10	floor	(106	m3)
+5 10 15 20
+Risk Share "i;t
+0
+0.1
+0.2
+0/n
+0.3
+0.4
+0.5
+McNary John	Day The	Dalles Bonneville
+(b)
+Fig. 11. (a) Convergence trajectories of SSH under transient and steady-state
+operating conditions (b) Mean SSH risk allocationε i,t for the four-unit cas-
+cade, whereα i denotes the per-unit share of the joint budgetε. Risk allocation
+traces from transient conditions to steady state conditions and converge atϵ/n.
+Step 3: Finite termination.The strict refinement in
+Step 2, combined with the compactness ofF (0)t (bounded
+by the variable bounds in (5)) and the continuity ofφ,
+ensures that consecutive iterates{x (k)t }approach each other
+monotonically. For any prescribed toleranceϵ >0, there exists
+a finiteKsuch that∥x (K+1)t −x (K)t ∥∞< ϵ. By the nesting
+relation (19),F (K)t containsΩ t, soc ⊤x(K)t provides a lower
+bound on the optimal value of (5), andx ∗t =x (K)t isϵ-optimal
+in the solution norm. This completes the proof.■
+Fig. 11a shows SSH convergence under transient conditions
+with varying stress across units and steady-state conditions
+with uniform risk. Both cases converge in finitely many
+iterations as consistent with Theorem 1.
+C. Proof of Proposition 1
+The proof shows that symmetric steady-state conditions
+imply equal gradient magnitudes across all units, yielding
+uniform risk attributionα i,t = 1/n.
+Step 1: Define attribution via CDF gradient.Recall
+F(V ′t,V ′t;µt,Σt), denoted asF t here for simplicity from (8)
+is the multivariate Gaussian probability that all units simulta-
+neously satisfy the volume bounds. By the chain rule applied
+to the shifted boundsV ′i,t = ∆t−1(V i −v i,t−1) +u i,t +s i,t
+and V
+′
+i,t = ∆t−1(V i −vi,t−1)+u i,t +si,t, the sensitivity ofF t
+to the statev i,t−1 satisfies
+∂Ft
+∂vi,t−1
+=− 1∆t
+ 
+∂Ft
+∂V ′i,t + ∂Ft∂V ′i,t
+!
+.(21)
+The SSH risk attribution signal is defined as the normalized
+magnitude:
+αi,t = |∂Ft/∂vi,t−1|Pn
+j=1|∂Ft/∂vj,t−1| .(22)
+
+--- PAGE 13 ---
+IEEE TRANSACTIONS ON SUSTAINABLE ENERGY , VOL. XX, NO. XX, XXXX 13
+Step 2: Establish gradient symmetry.The joint distribution
+ˆqt ∼ N(µt,Σ t)and boundsV , Vare invariant under
+symmetric steady-state conditions. SinceF t depends only on
+these quantities,F t is also permutation-invariant, hence ∂Ft∂vi,t−1  =  ∂Ft∂vj,t−1 ,∀i,j∈ I.
+ForΣ t ≻0,F t is smooth; we assume∇F t ̸= 0at the boundary
+points evaluated by SSH.
+Step 3: Conclude uniform attribution.Substituting the
+equal gradients into (22) yields
+αi,t = |∂Ft/∂vi,t−1|n|∂Ft/∂vi,t−1| = 1n ,∀i∈ I.
+Therefore,ε SSHi,t =εα i,t =ε/n. This establishes uniform risk
+attribution under symmetric steady-state conditions.■
+Fig 11b shows the corresponding SSH risk allocations from
+real-time simulations. Risk is dynamically shifted toward the
+most constrained unit and returns to a uniform distribution as
+conditions stabilize, consistent with Proposition 1.
