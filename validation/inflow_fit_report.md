@@ -1,4 +1,4 @@
-# Native six-hour release-and-ramp inflow fit
+# Six-hour mean with paper ARCH-X variance
 
 Train: water years 2018-22. Holdout: 2023-25. Inflow remains at its native six-hour timestamps; upstream hourly release is sampled at the paper's exact 10/2/4-hour travel lags. Ramp is the absolute one-hour change in upstream total outflow at the same lagged timestamp.
 
@@ -13,7 +13,20 @@ The source field is labelled `RFC-FCST`; confirm external provenance before desc
 | TDA | 1.056 | 0.911 | 0.085 | 2 | 0.983 |
 | BON | 1.322 | 0.892 | 0.112 | 4 | 0.986 |
 
-## ARCH-X model
+## Controller ARCH-X model
+
+The controller uses the exact variance parameters preserved from the model that produced the manuscript results. The reported gamma is the sum of the two stored terms after normalization.
+
+| Unit | omega* | alpha | gamma release* | gamma ramp* | gamma reported* | sigma DIU (kcfs) |
+|---|---:|---:|---:|---:|---:|---:|
+| MCN | 0.632 | 0.441 | 0.000 | 0.000 | 0.000 | 14.02 |
+| JDA | 0.447 | 0.239 | 0.000 | 5.168 | 5.168 | 7.72 |
+| TDA | 0.100 | 0.061 | 0.239 | 10.486 | 10.725 | 8.00 |
+| BON | 0.190 | 0.352 | 0.191 | 8.595 | 8.786 | 8.42 |
+
+## Native six-hour ARCH-X diagnostic
+
+These variance fits are retained for validation only and are not exported to the controller.
 
 | Unit | omega* | alpha | gamma release* | gamma ramp* | sigma DIU (kcfs) | cov95 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -35,9 +48,9 @@ The hourly rows are a sensitivity test only and are not exported to the controll
 
 The hourly fit is not a valid bridge: deterministic interpolation makes adjacent values nearly identical, reducing sigma to about 1.35 kcfs and materially changing the fitted exogenous effects.
 
-## Gate
+## Native-fit diagnostic gate
 
-All eight optimizations converged. Native holdout coverage is 0.946-0.960; the largest modeled negative-inflow probability is 0.014%.
+All eight diagnostic optimizations converged. Native holdout coverage is 0.946-0.960; the largest modeled negative-inflow probability is 0.014%. These diagnostics describe the native six-hour variance fit, not the hybrid controller variance preserved from the paper.
 
 Holdout residual correlation:
 

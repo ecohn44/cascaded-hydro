@@ -352,8 +352,40 @@ def fit_all(
     return pd.DataFrame(rows), correlation
 
 
+PAPER_ARCHX = {
+    # Exact variance parameters preserved from the model that produced the
+    # manuscript results.  The paper reports (gamma_release + gamma_ramp) /
+    # sigma_DIU^2; the controller retains and applies the original split.
+    "MCN": dict(omega=124.23978749637031, alpha=0.4405925600114996,
+                beta=0.0, gamma_release=0.0, gamma_ramp=0.0,
+                sigma_DIU=14.022505577829124, release_min=0.0,
+                release_range=1.0, ramp_min=0.0, ramp_range=1.0),
+    "JDA": dict(omega=26.603643794638245, alpha=0.239003599596659,
+                beta=0.0, gamma_release=0.0,
+                gamma_ramp=307.8389607302509,
+                sigma_DIU=7.718124067677432,
+                release_min=52.59999847412109,
+                release_range=469.19998931884766, ramp_min=0.0,
+                ramp_range=74.40000915527344),
+    "TDA": dict(omega=6.408408680362716, alpha=0.0605680700696638,
+                beta=0.0, gamma_release=15.309057750519417,
+                gamma_ramp=670.3222763158727,
+                sigma_DIU=7.995494838933486,
+                release_min=51.59999847412109,
+                release_range=466.4000015258789, ramp_min=0.0,
+                ramp_range=102.89999389648438),
+    "BON": dict(omega=13.48277321479989, alpha=0.3520698255698197,
+                beta=0.0, gamma_release=13.504577459017115,
+                gamma_ramp=608.7398851757057,
+                sigma_DIU=8.415529212840596,
+                release_min=11.300000190734863,
+                release_range=486.4999876022339, ramp_min=0.0,
+                ramp_range=118.10000228881836),
+}
+
+
 def active_parameters(summary: pd.DataFrame) -> pd.DataFrame:
-    """Return exactly the controller-facing release-and-ramp schema."""
+    """Combine the selected six-hour mean with the paper ARCH-X variance."""
     columns = [
         "unit", "a0", "a1", "b1", "own_lag_hours", "travel_lag_hours",
         "omega", "alpha", "beta", "gamma_release", "gamma_ramp", "sigma_DIU",
@@ -362,16 +394,28 @@ def active_parameters(summary: pd.DataFrame) -> pd.DataFrame:
     ]
     active = summary[summary["model"].eq("native_6h")][columns].copy()
     active["travel_lag_hours"] = active["travel_lag_hours"].fillna(0).astype(int)
+    variance_columns = [
+        "omega", "alpha", "beta", "gamma_release", "gamma_ramp",
+        "sigma_DIU", "release_min", "release_range", "ramp_min", "ramp_range",
+    ]
+    for index, row in active.iterrows():
+        paper = PAPER_ARCHX[row["unit"]]
+        for column in variance_columns:
+            active.at[index, column] = paper[column]
+    active["variance_n"] = 70080
+    active["variance_source"] = "paper_production"
     assert summary["converged"].all(), "one or more ARCH-X fits did not converge"
     return active
 
 
-def report(summary: pd.DataFrame, correlation: pd.DataFrame) -> str:
+def report(
+    summary: pd.DataFrame, correlation: pd.DataFrame, active: pd.DataFrame
+) -> str:
     """Build the only human-readable fitting artifact."""
     native = summary[summary["model"].eq("native_6h")]
     hourly = summary[summary["model"].eq("hourly_linear")].set_index("unit")
     lines = [
-        "# Native six-hour release-and-ramp inflow fit", "",
+        "# Six-hour mean with paper ARCH-X variance", "",
         "Train: water years 2018-22. Holdout: 2023-25. Inflow remains at its "
         "native six-hour timestamps; upstream hourly release is sampled at the "
         "paper's exact 10/2/4-hour travel lags. Ramp is the absolute one-hour "
@@ -388,7 +432,23 @@ def report(summary: pd.DataFrame, correlation: pd.DataFrame) -> str:
             f"| {row.unit} | {row.a0:.3f} | {row.a1:.3f} | {row.b1:.3f} | "
             f"{lag} | {row.test_R2:.3f} |"
         )
-    lines += ["", "## ARCH-X model", "",
+    lines += ["", "## Controller ARCH-X model", "",
+              "The controller uses the exact variance parameters preserved from "
+              "the model that produced the manuscript results. The reported "
+              "gamma is the sum of the two stored terms after normalization.", "",
+              "| Unit | omega* | alpha | gamma release* | gamma ramp* | gamma reported* | sigma DIU (kcfs) |",
+              "|---|---:|---:|---:|---:|---:|---:|"]
+    for _, row in active.iterrows():
+        variance = row.sigma_DIU**2
+        gu = row.gamma_release / variance
+        gr = row.gamma_ramp / variance
+        lines.append(
+            f"| {row.unit} | {row.omega/variance:.3f} | {row.alpha:.3f} | "
+            f"{gu:.3f} | {gr:.3f} | {gu + gr:.3f} | {row.sigma_DIU:.2f} |"
+        )
+    lines += ["", "## Native six-hour ARCH-X diagnostic", "",
+              "These variance fits are retained for validation only and are not "
+              "exported to the controller.", "",
               "| Unit | omega* | alpha | gamma release* | gamma ramp* | sigma DIU (kcfs) | cov95 |",
               "|---|---:|---:|---:|---:|---:|---:|"]
     for _, row in native.iterrows():
@@ -413,11 +473,13 @@ def report(summary: pd.DataFrame, correlation: pd.DataFrame) -> str:
               "The hourly fit is not a valid bridge: deterministic interpolation "
               "makes adjacent values nearly identical, reducing sigma to about "
               "1.35 kcfs and materially changing the fitted exogenous effects.", "",
-              "## Gate", "",
-              "All eight optimizations converged. Native holdout coverage is "
+              "## Native-fit diagnostic gate", "",
+              "All eight diagnostic optimizations converged. Native holdout coverage is "
               f"{native.coverage_95.min():.3f}-{native.coverage_95.max():.3f}; "
               "the largest modeled negative-inflow probability is "
-              f"{100*native.max_probability_negative.max():.3f}%.", "",
+              f"{100*native.max_probability_negative.max():.3f}%. These diagnostics "
+              "describe the native six-hour variance fit, not the hybrid controller "
+              "variance preserved from the paper.", "",
               "Holdout residual correlation:", "", "```",
               correlation.to_string(float_format=lambda value: f"{value:.3f}"),
               "```", ""]
@@ -444,7 +506,7 @@ def main() -> None:
     active.to_csv(root / "data/archx_params.csv", index=False, float_format="%.10g")
     summary.to_csv(validation / "inflow_fit_summary.csv", index=False,
                    float_format="%.10g")
-    text = report(summary, correlation)
+    text = report(summary, correlation, active)
     (validation / "inflow_fit_report.md").write_text(text, encoding="utf-8")
     print(text)
 
