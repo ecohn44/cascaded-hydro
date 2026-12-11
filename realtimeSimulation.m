@@ -102,6 +102,8 @@ for i=1:n
     end
     totalPrev(i)=C.local(1,i)+routed0;
 end
+% Seed the generator and dispatch from the same initial inflow.
+rawTotalPrev=totalPrev;
 % Previous rolling plan of outflow (release+spill, flow units), used to
 % provide fixed upstream release levels inside the look-ahead. No plan exists
 % before hour 1.
@@ -118,26 +120,18 @@ lastResid2=zeros(1,n);   % last observed squared forecast error, ARCH seed
 % PriceMode: 'flat' (default; annual mean price, energy maximisation),
 % 'hourly' (the hourly price series C.lmp), or 'bpa' (see below).
 if ~isfield(cfg,'PriceMode'), cfg.PriceMode='flat'; end
-% 'bpa' uses the published BPA PF-24 Load Shaping rate (Schedule PF-24,
-% section 2.1.3.1, FY2024-2025, FERC-approved), expanded to an hourly series
-% by the GRSP HLH/LLH calendar: hours ending 0700-2200 Pacific, Monday
-% through Saturday, excluding NERC holidays. Rates are used as published --
-% no rescaling to match any other price profile. Built by
-% paper_figures/make_bpa_price.py into data/bpa_pf24_lmp_wy2024.csv.
+% 'bpa' uses the published BP-24 Table J PF Tier 1 Equivalent energy rates
+% as a fixed tariff proxy, with the imported hourly HLH/LLH schedule.
 lmpBpa=[];
 if strcmpi(cfg.PriceMode,'bpa')
     bpaFile=fullfile(fileparts(mfilename('fullpath')), ...
-        'data','bpa_pf24_lmp_wy2024.csv');
+        'data','bpa_pf24_tableJ_lmp_wy2024.csv');
     if ~isfile(bpaFile)
         error('realtimeSimulation:bpaPriceMissing', ...
-            'PriceMode ''bpa'' needs %s; run paper_figures/make_bpa_price.py',bpaFile);
+            'PriceMode ''bpa'' needs the imported Table J hourly schedule at %s',bpaFile);
     end
     Bt=readtable(bpaFile);
-    if ismember('price_usd_per_mwh',Bt.Properties.VariableNames)
-        lmpBpa=Bt.price_usd_per_mwh;
-    else
-        lmpBpa=Bt{:,end};
-    end
+    lmpBpa=Bt.price_usd_per_mwh;
     if numel(lmpBpa)<T
         error('realtimeSimulation:bpaPriceShort','%s holds %d hours, need %d', ...
             bpaFile,numel(lmpBpa),T);
@@ -637,7 +631,6 @@ for t=1:T
             rawTotal=C.local(t,i)+C.routedExo(t);
             e=rawTotal-(AX.a0(i)+AX.a1(i)*totalPrev(i));
             RoutedReal(t,i)=C.routedExo(t);
-            LocalReal(t,i)=C.local(t,i);
         else
             % Keep the testing environment fixed across kappa values. Kappa
             % changes the uncertainty represented by the DDU optimizer, not
@@ -647,15 +640,20 @@ for t=1:T
                 +AX.gr(i)*max((duRampW-AX.rmin(i))/AX.rrng(i),0);
             sigmaWorld=min(max(sqrt(max(v,1e-12)),0.2*AX.sbar(i)),3.0*AX.sbar(i));
             e=cfg.WorldKappa*sigmaWorld*C.zseq(t,i);
-            rawTotal=AX.a0(i)+AX.a1(i)*totalPrev(i)+AX.b1(i)*uLevW+e;
+            rawTotal=AX.a0(i)+AX.a1(i)*rawTotalPrev(i)+AX.b1(i)*uLevW+e;
             RoutedReal(t,i)=uLevW;
-            LocalReal(t,i)=rawTotal-uLevW;
         end
-        lastResid2(i)=e^2;   % seed for the ARCH term at the next solve
+        lastResid2(i)=e^2;   % retain the pre-clamp innovation for ARCH
+        realizedTotal=max(rawTotal,0);
         TotalRaw(t,i)=rawTotal;
-        TotalReal(t,i)=rawTotal;
+        TotalReal(t,i)=realizedTotal;
+        LocalReal(t,i)=realizedTotal-RoutedReal(t,i);
+        if rawTotal<0
+            projectedInflowKaf=projectedInflowKaf-rawTotal*KAF;
+            projectedInflowHours=projectedInflowHours+1;
+        end
 
-        Vi=Vprev(i)+rawTotal*KAF-uImpl(i)-sImpl(i);
+        Vi=Vprev(i)+realizedTotal*KAF-uImpl(i)-sImpl(i);
         p=C.sys(i);
         uFloor=max(p.umin,uprev(i)-abs(p.rr_dn))*KAF;   % rr_dn is stored NEGATIVE;
         % without abs() this floor lands ABOVE the current release and the
@@ -711,6 +709,8 @@ for t=1:T
     U(t,:)=uImpl/KAF; Spill(t,:)=sImpl/KAF;
     Power(t,:)=pImpl; Qhist(t,:)=Qnow;
     Vprev=V(t,:); Qprev=Qhist(t,:); totalPrev=TotalReal(t,:);
+    % Carry the raw draw in the downstream generator. Dispatch uses TotalReal.
+    rawTotalPrev=TotalRaw(t,:);
     % The next rolling solve must enforce ramping from the release that was
     % physically implemented after recourse, not the pre-recourse plan.
     uprev=uImpl/KAF;

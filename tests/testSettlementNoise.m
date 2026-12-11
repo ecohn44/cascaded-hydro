@@ -89,8 +89,7 @@ else
          'trusted until this is resolved.']);
 end
 
-% price_mean is the mean over the HOURS ACTUALLY RUN, not the annual mean: a
-% 720 h window starting 1 Oct covers October, so about 41.1 is correct here.
-% Only a full 8760 h run should read 39.64.
+% price_mean is the mean Table J tariff over the hours actually run.
+% The full 8760 h mean is 32.91 USD/MWh.
 fprintf('\nprice_mode must read bpa. price_mean below is over the hours run.\n');
 disp(A(:,{'policy','method','price_mode','price_mean','revenue_usd'}));

@@ -203,7 +203,7 @@ Tables II and III are inputs to every run rather than outputs of one. The
 AR(1) mean model lives in `data/inputs.mat` and the conditional-variance
 coefficients in `data/archx_params.csv`; both were estimated on the full
 eight-year record before any dispatch was solved, and both are read by the
-controller as distributed. The price signal is `data/bpa_pf24_rates.csv`,
-the published PF-24 rate applied without rescaling. None of the three is
-refitted by this script, and the estimation code is not part of this
-release.
+controller as distributed. The saved headline runs used the earlier PF-24
+Load Shaping tariff. New BPA dispatch uses the imported Table J hourly
+schedule in `data/bpa_pf24_tableJ_lmp_wy2024.csv`. This script reads saved
+results and does not rerun or reprice them.

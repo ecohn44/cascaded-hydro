@@ -7,24 +7,17 @@
 %
 %   Run it:  >> headlineGrid
 %
-% Produces tag BPA_HL2_R4_TH0000400 and, when complete, compares its SSH
+% Produces tag BPA_HL2_R4_TABLEJ_TH0000400 and compares its SSH
 % headline metrics with the originally reported BPA_HL2_TH0000400 rows.
 %
-% Settings are the locked paper configuration, listed verbatim below rather
-% than pulled from a shared defaults file, so that what produced the
-% published numbers is readable in one place. See README section 6.
+% Settings for the revised comparison are listed below. The historical
+% paper runs are read from their saved summaries. See README section 6.
 %
-%   Price   : BPA PF-24 Load Shaping rate, as published, no rescaling.
-%             Schedule PF-24 section 2.1.3.1, FY2024-2025, FERC-approved.
-%             data/bpa_pf24_lmp_wy2024.csv, annual mean $39.64/MWh.
+%   Price   : BPA BP-24 Table J PF Tier 1 Equivalent energy rate.
+%             data/bpa_pf24_tableJ_lmp_wy2024.csv, annual mean $32.91/MWh.
 %   Sigma   : ARCH-X, data/archx_params.csv.
 %   Guard   : two-sided water-value guard, one-sided chance constraint, P20.
-%   Noise   : PriceNoiseSigma 0.30, rho 0.80. Scoring only -- priceNoiseChecks
-%             proves dispatch is bit-identical to sigma = 0 and only
-%             revenue_usd moves. revenue_sched_usd is revenue at the
-%             published tariff. The seed comes from the scenario seed, so
-%             DIU and DDU in a scenario settle against the SAME realised
-%             path and stay paired.
+%   Noise   : Disabled. Use the same fixed tariff schedule for dispatch and revenue.
 %   Kappa   : PolicyKappa = 1, WorldKappa = 1, Kappa = 1, so DDU carries the
 %             fitted conditional sigma and the world is the fitted model.
 %
@@ -45,21 +38,21 @@ base = { ...
     'ChanceMode','on', 'ChanceSides','lower', ...
     'TrackSide','both', 'TrackBand',0, 'FloorPct',0.20, ...
     'PriceMode','bpa', 'PriceFlatten',0, ...
-    'PriceNoiseSigma',0.30, 'PriceNoiseRho',0.80, ...
+    'PriceNoiseSigma',0, ...
     'WorldKappa',1, 'Kappa',1, 'PolicyKappa',1, ...
     'Workers',7 };
 
 EPS    = [0.01 0.05 0.10 0.15 0.20 0.25];
 SCEN   = 1:4;
 THETA  = 400;
-TAG    = 'BPA_HL2_R4_TH0000400';
+TAG    = 'BPA_HL2_R4_TABLEJ_TH0000400';
 OLDTAG = 'BPA_HL2_TH0000400';
 
 fprintf('revision headline grid: %d jobs\n', numel(EPS)*2*2*numel(SCEN));
 fprintf('  eps    : %s\n', mat2str(EPS));
 fprintf('  theta  : %d\n', THETA);
 fprintf('  scen   : %s\n', mat2str(SCEN));
-fprintf('  price  : bpa (full year, expect price_mean = 39.64 every row)\n\n');
+fprintf('  price  : BPA Table J (full year, expect price_mean = 32.91 every row)\n\n');
 
 Tnew = runSweep('Tag',TAG, base{:}, ...
     'Theta',THETA, ...
@@ -74,8 +67,8 @@ assert(isfile(oldFile), 'missing original headline summary: %s', oldFile);
 Told = readtable(oldFile);
 Snew = Tnew(strcmpi(string(Tnew.method),'SSH'),:);
 Sold = Told(strcmpi(string(Told.method),'SSH'),:);
-assert(all(abs(Tnew.price_mean-39.64)<0.05), ...
-    'revision run price_mean differs from the published BPA tariff');
+assert(all(abs(Tnew.price_mean-32.91)<0.05), ...
+    'revision run price_mean differs from the published BPA Table J tariff');
 
 rows = {};
 policies = {'DIU','DDU'};
