@@ -185,7 +185,7 @@ wrong tier is recomputed by a factor of the job count or the hour count.
 
 ```
 data/   inputs.mat   archx_params.csv   conditioned_shocks.mat
-        bpa_pf24_tableJ_lmp_wy2024.csv   scenario_bank_WY2024_*.mat
+        bpa_pf24_lmp_wy2024.csv   scenario_bank_WY2024_*.mat
           |
           v
 reproduce/<driver>        set cfg for one study, call runSweep     per study
@@ -296,10 +296,10 @@ its fitted AR(1)/ARCH(1) model, with no release term, is used only for the
 rolling forecast. Downstream projects retain the release-and-ramp ARCH-X world.
 `fitting/fitInflow.py` reproduces them. `docs/fitting.md`
 gives the reconstruction, the two models, the estimator and the normalisation,
-and relates the stored coefficients to the reported ones. The BPA price mode
-uses the imported BP-24 Table J PF Tier 1 Equivalent energy rates as a
-fixed hourly tariff proxy. Use a fresh sweep tag for Table J runs to avoid
-resuming jobs produced under the earlier Load Shaping tariff.
+and relates the stored coefficients to the reported ones. Dispatch uses
+the BP-24 Table C Load Shaping rates as its fixed hourly tariff proxy.
+The price figure shows the separate Table J PF Tier 1 Equivalent rates.
+Use a fresh sweep tag when switching tariff schedules.
 
 ### `fitting/`
 

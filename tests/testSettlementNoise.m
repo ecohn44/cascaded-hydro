@@ -89,7 +89,7 @@ else
          'trusted until this is resolved.']);
 end
 
-% price_mean is the mean Table J tariff over the hours actually run.
-% The full 8760 h mean is 32.91 USD/MWh.
+% price_mean is the mean Table C tariff over the hours actually run.
+% The full 8760 h mean is 39.64 USD/MWh.
 fprintf('\nprice_mode must read bpa. price_mean below is over the hours run.\n');
 disp(A(:,{'policy','method','price_mode','price_mean','revenue_usd'}));

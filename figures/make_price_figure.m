@@ -9,10 +9,8 @@
 %   Monday-Saturday, excluding NERC holidays. All other hours, all of Sunday
 %   and all NERC holidays are Light Load Hours.
 %
-%   Both figures run January to December. The hourly series is the WY2024
-%   price used in the simulations (Oct 2023 - Sep 2024), reordered by
-%   calendar month, so Oct-Dec come from 2023. The rates are the same in
-%   both years.
+%   Both figures show the Table J series reordered by calendar month.
+%   Dispatch runs use the separate Table C Load Shaping schedule.
 
 clear; clc; close all;
 

@@ -120,15 +120,15 @@ lastResid2=zeros(1,n);   % last observed squared forecast error, ARCH seed
 % PriceMode: 'flat' (default; annual mean price, energy maximisation),
 % 'hourly' (the hourly price series C.lmp), or 'bpa' (see below).
 if ~isfield(cfg,'PriceMode'), cfg.PriceMode='flat'; end
-% 'bpa' uses the published BP-24 Table J PF Tier 1 Equivalent energy rates
-% as a fixed tariff proxy, with the imported hourly HLH/LLH schedule.
+% 'bpa' uses the BP-24 Table C Load Shaping rates as a fixed tariff proxy,
+% with the imported hourly HLH/LLH schedule.
 lmpBpa=[];
 if strcmpi(cfg.PriceMode,'bpa')
     bpaFile=fullfile(fileparts(mfilename('fullpath')), ...
-        'data','bpa_pf24_tableJ_lmp_wy2024.csv');
+        'data','bpa_pf24_lmp_wy2024.csv');
     if ~isfile(bpaFile)
         error('realtimeSimulation:bpaPriceMissing', ...
-            'PriceMode ''bpa'' needs the imported Table J hourly schedule at %s',bpaFile);
+            'PriceMode ''bpa'' needs the Table C hourly schedule at %s',bpaFile);
     end
     Bt=readtable(bpaFile);
     lmpBpa=Bt.price_usd_per_mwh;

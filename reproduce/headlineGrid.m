@@ -7,14 +7,14 @@
 %
 %   Run it:  >> headlineGrid
 %
-% Produces tag BPA_HL2_R4_TABLEJ_TH0000400 and compares its SSH
+% Produces tag BPA_HL2_R4_TABLEC_TH0000400 and compares its SSH
 % headline metrics with the originally reported BPA_HL2_TH0000400 rows.
 %
 % Settings for the revised comparison are listed below. The historical
 % paper runs are read from their saved summaries. See README section 6.
 %
-%   Price   : BPA BP-24 Table J PF Tier 1 Equivalent energy rate.
-%             data/bpa_pf24_tableJ_lmp_wy2024.csv, annual mean $32.91/MWh.
+%   Price   : BPA BP-24 Table C Load Shaping rates.
+%             data/bpa_pf24_lmp_wy2024.csv, annual mean $39.64/MWh.
 %   Sigma   : ARCH-X, data/archx_params.csv.
 %   Guard   : two-sided water-value guard, one-sided chance constraint, P20.
 %   Noise   : Disabled. Use the same fixed tariff schedule for dispatch and revenue.
@@ -45,14 +45,14 @@ base = { ...
 EPS    = [0.01 0.05 0.10 0.15 0.20 0.25];
 SCEN   = 1:4;
 THETA  = 400;
-TAG    = 'BPA_HL2_R4_TABLEJ_TH0000400';
+TAG    = 'BPA_HL2_R4_TABLEC_TH0000400';
 OLDTAG = 'BPA_HL2_TH0000400';
 
 fprintf('revision headline grid: %d jobs\n', numel(EPS)*2*2*numel(SCEN));
 fprintf('  eps    : %s\n', mat2str(EPS));
 fprintf('  theta  : %d\n', THETA);
 fprintf('  scen   : %s\n', mat2str(SCEN));
-fprintf('  price  : BPA Table J (full year, expect price_mean = 32.91 every row)\n\n');
+fprintf('  price  : BPA Table C (full year, expect price_mean = 39.64 every row)\n\n');
 
 Tnew = runSweep('Tag',TAG, base{:}, ...
     'Theta',THETA, ...
@@ -67,8 +67,8 @@ assert(isfile(oldFile), 'missing original headline summary: %s', oldFile);
 Told = readtable(oldFile);
 Snew = Tnew(strcmpi(string(Tnew.method),'SSH'),:);
 Sold = Told(strcmpi(string(Told.method),'SSH'),:);
-assert(all(abs(Tnew.price_mean-32.91)<0.05), ...
-    'revision run price_mean differs from the published BPA Table J tariff');
+assert(all(abs(Tnew.price_mean-39.64)<0.05), ...
+    'revision run price_mean differs from the BPA Table C tariff');
 
 rows = {};
 policies = {'DIU','DDU'};
