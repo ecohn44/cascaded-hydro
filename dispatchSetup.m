@@ -46,6 +46,12 @@ n = numel(C.units); H = cfg.Horizon; NV = 10; NR = 10;
 % exactly as in the paper, eq. (2)). The chance constraint, Sigma, SSH and
 % all diagnostics are identical for both power models.
 if ~isfield(cfg,'PowerModel'), cfg.PowerModel='fixed'; end
+if ~isfield(cfg,'MeanForecast'), cfg.MeanForecast='paperform'; end
+cfg.MeanForecast=validatestring(cfg.MeanForecast,{'paperform','ridge24'});
+ridgeMean.active=false(1,n);
+if strcmp(cfg.MeanForecast,'ridge24')
+    ridgeMean=ridge24Forecast(C);
+end
 mcc=strcmpi(cfg.PowerModel,'mccormick');
 if mcc, NV=11; NR=14; end
 T = min([cfg.MaxHours, size(C.ref,1), size(C.zseq,1)]);
@@ -276,12 +282,23 @@ for i = 1:n
         Aeq(r,ix(i,k,WDEF))=-1;
         if k>1, Aeq(r,ix(i,k-1,VOL))=-1; end
         j=C.upstream(i);
-        if k>1
-            qPlanCoeff(k,:)=AX.a1(i)*qPlanCoeff(k-1,:);
-        end
-        src=(k-1)-AX.tau(i);
-        if j>0 && src>=0
-            qPlanCoeff(k,src+1)=qPlanCoeff(k,src+1)+AX.b1(i);
+        if ridgeMean.active(i)
+            own=1:min(k-1,size(ridgeMean.own,2));
+            if ~isempty(own)
+                qPlanCoeff(k,:)=ridgeMean.own(i,own)*qPlanCoeff(k-own,:);
+            end
+            planned=k-ridgeMean.releaseLag(i,:);
+            inside=planned>=1;
+            qPlanCoeff(k,planned(inside))=qPlanCoeff(k,planned(inside))+ ...
+                ridgeMean.release(i,inside);
+        else
+            if k>1
+                qPlanCoeff(k,:)=AX.a1(i)*qPlanCoeff(k-1,:);
+            end
+            src=(k-1)-AX.tau(i);
+            if j>0 && src>=0
+                qPlanCoeff(k,src+1)=qPlanCoeff(k,src+1)+AX.b1(i);
+            end
         end
         if j>0
             for m=find(qPlanCoeff(k,:)~=0)
@@ -364,6 +381,7 @@ D.varNames=varNames; D.rowNames=rowNames;
 
 % forecast-error model, correlation and the safety multiplier
 D.sigEval=sigEval; D.sigDIU=sigDIU; D.AX=AX; D.Rcorr=Rcorr;
+D.ridgeMean=ridgeMean;
 D.probCache=probCache; D.z=z;
 
 % resolved switches; cfg comes back because every default is filled in above
@@ -373,6 +391,59 @@ D.trackBelow=trackBelow;
 % run bookkeeping
 D.runTimer=runTimer; D.scenarioID=scenarioID; D.scenarioSeed=scenarioSeed;
 
+end
+
+
+function ridge = ridge24Forecast(C)
+% Historical hourly Ridge24 mean from fitInflowFullYear.py at 2b29a68.
+% Rows contain the intercept, 24 own-inflow lags, and three release lags.
+% Clipped predictions reproduce the archived CSV to its printed precision.
+units={'JDA','TDA','BON'};
+releaseLags=[9 10 11; 1 2 3; 3 4 5];
+coefs=[
+    0.2422556970629159, ...
+    1.120746758751753, -0.231434581005668, -0.009129262199220141, -0.004690432441715541, ...
+    -0.004956926969326848, -0.02671501219617791, -0.02952233784540353, -0.02662365068529, ...
+    0.06508141046534868, 0.0006172860444470579, 0.01556348672161795, 0.01556628857665177, ...
+    -0.01286978469058944, -0.01749456623660166, -0.01029469693623166, -0.05393532863359744, ...
+    0.02530520557287778, 0.01839793700223613, 0.02234139177755464, 0.008450664575701847, ...
+    0.01049563727435877, 0.03165185898832391, 0.1389444751278079, -0.0786083388466515, ...
+    0.01957648260667124, 0.006953731378657013, 0.005485361166350418;
+    0.5197481112130049, ...
+    0.8971439962658593, -0.1578852684660344, 0.02877378844337897, -0.0118839996142731, ...
+    -0.01417420011563672, -0.03312761534511136, -0.0145582561815804, -0.0008495837958354141, ...
+    0.05319990164990807, 0.007907279369732723, 0.01585622608578623, -0.009116694904583226, ...
+    0.003315788588405675, -0.01981390807385306, -0.002723607092932601, -0.05251301436383466, ...
+    0.02447719198725573, 0.01244897241326702, 0.01294585880707046, 0.01514866792733991, ...
+    0.002141103874193734, 0.02506730861104867, 0.1308420084592872, -0.08391526057813853, ...
+    0.366152226820402, -0.2153375442538208, 0.00757300683888317;
+    0.3062949697103079, ...
+    1.233372972137877, -0.3009718736025964, 0.0043671783612697, -0.006836753583701906, ...
+    -0.01495384288055935, -0.02616896218525019, 0.002462226043392721, -0.01315425256351184, ...
+    0.03047101349657809, 0.01889004249319745, 0.0005208732914564611, 0.007523041200855056, ...
+    -0.003823321889589596, -0.004247878972719847, -0.02447321987876884, -0.005019776969905916, ...
+    0.01339631383046609, 0.006440786680984323, 0.01249212824346466, 0.004584867303565173, ...
+    0.01846936530066173, 0.02785399315485643, 0.09847428290231343, -0.1017116184571851, ...
+    0.02864034608470827, -0.009154015705707973, 0.001841864191462914
+];
+n=numel(C.units);
+ridge.active=false(1,n);
+ridge.intercept=zeros(1,n);
+ridge.own=zeros(n,24);
+ridge.release=zeros(n,3);
+ridge.releaseLag=zeros(n,3);
+for i=1:n
+    baseUnit=regexprep(C.units{i},'_[0-9]+$','');
+    r=find(strcmp(baseUnit,units),1);
+    if isempty(r)
+        continue  % McNary retains its current forecast
+    end
+    ridge.active(i)=true;
+    ridge.intercept(i)=coefs(r,1);
+    ridge.own(i,:)=coefs(r,2:25);
+    ridge.release(i,:)=coefs(r,26:28);
+    ridge.releaseLag(i,:)=releaseLags(r,:);
+end
 end
 
 

@@ -65,6 +65,7 @@ MC3=D.MC3; MC4=D.MC4;
 Aeq=D.Aeq; Aub0=D.Aub0; lb=D.lb; ub=D.ub;
 varNames=D.varNames; rowNames=D.rowNames;
 sigEval=D.sigEval; sigDIU=D.sigDIU; AX=D.AX; Rcorr=D.Rcorr;
+ridgeMean=D.ridgeMean;
 probCache=D.probCache; z=D.z;
 cfg=D.cfg; solutionMethod=D.solutionMethod; marginRule=D.marginRule; lowerOnly=D.lowerOnly;
 trackBelow=D.trackBelow;
@@ -74,8 +75,8 @@ clear D
 %% 2. Simulation state and diagnostic series
 V=zeros(T,n); U=zeros(T,n); Spill=zeros(T,n); Power=zeros(T,n);
 Head=zeros(T,n); Qhist=nan(T,n); LocalReal=zeros(T,n); McGap=zeros(T,n);
-% Total-inflow diagnostics (recording only; Reviewer 2.1c). The paper-form
-% Gaussian draw is used directly, so Raw and Real are intentionally equal.
+% Keep the raw paper-form draw and the nonnegative inflow used in dispatch
+% and the reservoir balance as separate series (Reviewer 2.1c).
 TotalRaw=zeros(T,n); TotalReal=zeros(T,n); RoutedReal=zeros(T,n);
 MinReleaseShortfall=zeros(T,n); EmergencyUsed=false(T,1);
 EmergencyForecastWater=zeros(T,1); EmergencyForecastRelease=zeros(T,1);
@@ -104,6 +105,7 @@ for i=1:n
 end
 % Seed the generator and dispatch from the same initial inflow.
 rawTotalPrev=totalPrev;
+initialTotal=totalPrev;
 % Previous rolling plan of outflow (release+spill, flow units), used to
 % provide fixed upstream release levels inside the look-ahead. No plan exists
 % before hour 1.
@@ -249,6 +251,7 @@ ctx.nvar = nvar;
 ctx.sigDIU = sigDIU;
 ctx.sigEval = sigEval;
 ctx.AX = AX;
+ctx.ridgeMean = ridgeMean;
 ctx.ub = ub;
 ctx.z = z;
 ctx.C = C;
@@ -295,6 +298,13 @@ for t=1:T
     S.uprev = uprev;
     S.Qprev = Qprev;
     S.totalPrev = totalPrev;
+    if any(ridgeMean.active)
+        % Fill the unavailable pre-run history from the same initial seed.
+        order=size(ridgeMean.own,2);
+        rows=(t-1):-1:max(1,t-order);
+        S.inflowHistory=[TotalReal(rows,:); ...
+            repmat(initialTotal,order-numel(rows),1)];
+    end
     S.lastResid2 = lastResid2;
     S.CrossingFirst = CrossingFirst;
     S.CrossingAny = CrossingAny;
@@ -745,6 +755,7 @@ s=struct('year',C.year,'scenario_id',scenarioID, ...
     'scenario_seed',scenarioSeed,'policy',upper(policy), ...
     'solution_method',solutionMethod, ...
     'chance_sides',lower(char(cfg.ChanceSides)), ...
+    'mean_forecast',cfg.MeanForecast, ...
     'epsilon',cfg.Epsilon, ...
     'kappa',cfg.Kappa,'hours',T,'energy_MWh',sum(Power,'all'), ...
     'revenue_usd',sum(sum(Power,2).*lmpReal), ...

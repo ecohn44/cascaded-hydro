@@ -106,6 +106,30 @@ trackBelow = ctx.trackBelow;
     t0=t-1;
     inflowConst=zeros(n,H);
     for i=1:n
+        if ctx.ridgeMean.active(i)
+            ridge=ctx.ridgeMean;
+            history=S.inflowHistory(:,i);
+            releaseLags=ridge.releaseLag(i,:);
+            upstream=C.upstream(i);
+            % Constants and planned-release coefficients recurse separately.
+            % Clipping here would make the combined forecast nonlinear.
+            for k=1:H
+                src=(k-1)-releaseLags;
+                x=ridge.intercept(i)+ridge.own(i,:)*history;
+                for a=find(src<0)
+                    hour=t0+src(a);
+                    if hour<0
+                        release=C.outObs(1,upstream);
+                    else
+                        release=known_out(upstream,hour);
+                    end
+                    x=x+ridge.release(i,a)*release;
+                end
+                inflowConst(i,k)=x;
+                history=[x;history(1:end-1)];
+            end
+            continue
+        end
         x=totalPrev(i);
         for k=1:H
             src=(k-1)-AX.tau(i);

@@ -37,6 +37,7 @@ addParameter(p,'Kappa',[0.5 1 1.5]);
 addParameter(p,'Methods',{'BON','SSH'});
 addParameter(p,'Workers',7);
 addParameter(p,'Horizon',24);
+addParameter(p,'MeanForecast','paperform');  % 'paperform' or 'ridge24'
 addParameter(p,'Theta',0);
 addParameter(p,'TrackBand',0);
 addParameter(p,'TrackSide','both');   % 'both' or 'below'
@@ -58,11 +59,27 @@ addParameter(p,'PlanOnly',false);   % true: return {cfg,pending} without running
 addParameter(p,'BankFile',fullfile(root,'data','scenario_bank_WY2024_N10_seed20260920_T8760.mat'));
 %% 2. Output folder and the sweep config
 parse(p,varargin{:}); cfg=p.Results;
+cfg.MeanForecast=validatestring(cfg.MeanForecast,{'paperform','ridge24'});
 
 outDir=fullfile(root,'results','runs',cfg.Tag);
 jobDir=fullfile(outDir,'jobs');
+cfgFile=fullfile(outDir,'sweep_config.mat');
+if ~isempty(dir(fullfile(jobDir,'*.mat')))
+    previousMean='paperform';  % jobs saved before this option used paper form
+    if isfile(cfgFile)
+        previous=load(cfgFile,'cfg');
+        if isfield(previous.cfg,'MeanForecast')
+            previousMean=previous.cfg.MeanForecast;
+        end
+    end
+    if ~strcmpi(cfg.MeanForecast,previousMean)
+        error('runSweep:MeanForecastTagMismatch', ...
+            'Tag "%s" has %s jobs. Use a fresh tag for %s.', ...
+            cfg.Tag,previousMean,cfg.MeanForecast);
+    end
+end
 if ~isfolder(jobDir), mkdir(jobDir); end
-save(fullfile(outDir,'sweep_config.mat'),'cfg');
+save(cfgFile,'cfg');
 
 
 % ---- job list
