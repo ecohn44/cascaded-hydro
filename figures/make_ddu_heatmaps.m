@@ -5,7 +5,7 @@
 %   Replaces the heatmap section of baseline_figures.m, which was built on a
 %   kappa x epsilon grid read from paper/plot_data/14_tracking_toggle.csv.
 %   The final sweep holds kappa fixed (DIU = 0, DDU = 1) and varies theta, so
-%   the axes are theta x epsilon and the data is read straight from the four
+%   the axes are theta x epsilon and the data is read straight from the
 %   BPA_HL2 summary files -- no intermediate CSV to go stale.
 %
 %   Every cell is a paired DDU - DIU comparison, matched by scenario, then
@@ -29,7 +29,9 @@ ROOT = fileparts(here);
 FIGD = fullfile(ROOT,'figures_out');
 if ~isfolder(FIGD), mkdir(FIGD); end
 
+INCLUDE_1600 = true;                            % false: original manuscript grid
 THETAS  = [800 400 200 100];                     % largest at top
+if INCLUDE_1600, THETAS = [1600 THETAS]; end
 EPSVALS = [0.25 0.20 0.15 0.10 0.05 0.01];       % confidence 75% -> 99%
 METHOD  = "SSH";
 FS      = 14;
@@ -40,12 +42,14 @@ confLabels = "" + (100*(1-EPSVALS)) + "%";
 
 %% ------------------------------------------------------------ LOAD DATA
 T = table();
+columns = {'theta','eps','scen','policy','method','energy_MWh','lower_ivi_kaf','hours'};
 for th = THETAS
     f = fullfile(ROOT,'results','runs', ...
                  sprintf('BPA_HL2_TH%07d',th), ...
                  sprintf('summary_BPA_HL2_TH%07d.csv',th));
     assert(isfile(f), 'missing summary: %s', f);
-    T = [T; readtable(f)]; %#ok<AGROW>
+    rows = readtable(f);
+    T = [T; rows(:,columns)]; %#ok<AGROW>
 end
 T.policy = string(T.policy);
 T.method = string(T.method);
@@ -69,6 +73,11 @@ for r = 1:nR
         [~, iDDU, iDIU] = intersect(ddu.scen, diu.scen);
         ddu = ddu(iDDU,:);  diu = diu(iDIU,:);
         cellN(r,c) = height(ddu);
+        if THETAS(r)==1600
+            assert(cellN(r,c)==4 && all(ddu.hours==8760) && all(diu.hours==8760) ...
+                && isequal(ddu.scen(:),(1:4)'), ...
+                'Incomplete theta=1600 SSH cell at epsilon=%.2f. Run heatmapExtension first.',EPSVALS(c));
+        end
         if isempty(ddu), continue; end
 
         genChange(r,c) = mean((ddu.energy_MWh - diu.energy_MWh)/1e3);
@@ -96,6 +105,7 @@ cmap = 1 - g.*(1 - BLUE);
 panels = {genChange, iviChange};
 pname  = {'Generation gain (GWh)', 'Violation reduction (-%)'};
 pfile  = {'ddu_heatmap_generation', 'ddu_heatmap_violation'};
+if INCLUDE_1600, pfile = strcat(pfile,'_extended'); end
 pfmt   = {'%.3f', '%.1f'};
 
 for p = 1:2
@@ -105,7 +115,7 @@ for p = 1:2
     lo = mn - PAD*(hi - mn);           % floor sits below the smallest cell,
                                        % so even that one carries visible tint
 
-    fig = figure('Color','w','Units','inches','Position',[1 1 6.6 3.7]);
+    fig = figure('Color','w','Units','inches','Position',[1 1 6.6 3.7+0.6*(nR-4)]);
     ax  = axes(fig);
     imagesc(ax, A, [lo hi]); colormap(ax, cmap); hold(ax,'on');
 
