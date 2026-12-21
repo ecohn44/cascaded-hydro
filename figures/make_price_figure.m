@@ -1,16 +1,15 @@
-%MAKE_PRICE_FIGURE  The price signal: BPA PF Tier 1 Equivalent Rates.
+%MAKE_PRICE_FIGURE  The dispatch price signal: BPA BP-24 Table C Load Shaping rates.
 %
-%   Source: Bonneville Power Administration, BP-24, Table J "PF Tier 1
-%   Equivalent Rates", energy rate by month for HLH and LLH. Rates in
+%   Source: Bonneville Power Administration, BP-24, Table C "Load Shaping",
+%   energy rate by month for HLH and LLH. Rates in
 %   mills/kWh, which are numerically equal to $/MWh, and are used unmodified.
-%   Data: data/bpa_pf24_tableJ_rates.csv and data/bpa_pf24_tableJ_lmp_wy2024.csv.
+%   Data: data/bpa_pf24_rates.csv and data/bpa_pf24_lmp_wy2024.csv.
 %
 %   Heavy Load Hours: hours ending 0700-2200 Pacific Prevailing Time,
 %   Monday-Saturday, excluding NERC holidays. All other hours, all of Sunday
 %   and all NERC holidays are Light Load Hours.
 %
-%   Both figures show the Table J series reordered by calendar month.
-%   Dispatch runs use the separate Table C Load Shaping schedule.
+%   Both figures use the Table C rates used by dispatch, ordered by calendar month.
 
 clear; clc; close all;
 
@@ -26,8 +25,8 @@ FS     = 16;                                   % font size
 MONTHS = {'Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'};
 
 %% LOAD DATA
-P = readtable(fullfile(DATA,'bpa_pf24_tableJ_lmp_wy2024.csv'));   % hourly price
-R = readtable(fullfile(DATA,'bpa_pf24_tableJ_rates.csv'));        % monthly HLH/LLH rates
+P = readtable(fullfile(DATA,'bpa_pf24_lmp_wy2024.csv'));   % hourly price
+R = readtable(fullfile(DATA,'bpa_pf24_rates.csv'));       % monthly HLH/LLH rates
 
 P = sortrows(P, {'month','hour'});             % Jan..Dec, hours in order within each month
 R = sortrows(R, 'month');                      % Jan..Dec

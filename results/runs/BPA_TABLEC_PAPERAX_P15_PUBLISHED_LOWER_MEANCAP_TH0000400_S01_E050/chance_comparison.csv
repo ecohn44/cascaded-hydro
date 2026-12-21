@@ -1,0 +1,3 @@
+chance_sides,policy,method,generation_GWh,IVI_Mm3,target_met_hours,below_target_hours,hours
+lower,DDU,SSH,28250.9572464934,2969.22890329923,7847,913,8760
+lower,DIU,SSH,28248.1467552007,3320.55660805396,7772,988,8760

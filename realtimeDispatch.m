@@ -205,7 +205,7 @@ trackBelow = ctx.trackBelow;
             beq(r)=(k==1)*Vprev(i)+inflowConst(i,k)*KAF;
             obj(ix(i,k,POW))=-lmp(tk);
             obj(ix(i,k,SPL))=C.spillPenalty;
-            obj(ix(i,k,TRK))=cfg.Theta/p.R;
+            obj(ix(i,k,TRK))=ctx.trackPenalty(i);
             obj(ix(i,k,SLO))=C.slackPenalty;
             obj(ix(i,k,SHI))=C.slackPenalty;
 

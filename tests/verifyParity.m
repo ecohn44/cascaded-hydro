@@ -80,7 +80,8 @@ fprintf('  job       : scen %d, eps %.2f, %s kappa %.2f, %s\n\n', ...
 cfg.BankFile = fullfile(ROOT,'data','scenario_bank_WY2024_N10_seed20260920_T8760.mat');
 assert(isfile(cfg.BankFile), 'missing the shock bank: %s', cfg.BankFile);
 
-C0 = dataload(ROOT, cfg.Year, cfg.FloorPct, 7);
+if ~isfield(cfg,'PhysicalParams'), cfg.PhysicalParams='historical'; end
+C0 = dataload(ROOT, cfg.Year, cfg.FloorPct, 7, cfg.PhysicalParams);
 B  = load(cfg.BankFile,'bank');  bank = B.bank;
 C  = C0;  C.zseq = bank.zseq(:,:,job.scen);
 
@@ -100,6 +101,7 @@ cr = struct('Horizon',cfg.Horizon,'Epsilon',job.eps,'Kappa',job.kappa, ...
     'PriceNoiseSeed',cfg.PriceNoiseSeed,'ChanceMode',cfg.ChanceMode, ...
     'WorldKappa',cfg.WorldKappa,'PolicyKappa',cfg.PolicyKappa, ...
     'PowerModel',cfg.PowerModel);
+if isfield(cfg,'TrackNormalization'), cr.TrackNormalization=cfg.TrackNormalization; end
 
 cr.MarginRule = 'chance';          % the identity case -- must change nothing
 

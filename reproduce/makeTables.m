@@ -433,7 +433,7 @@ tail = { ...
  'eight-year record before any dispatch was solved, and both are read by the'
  'controller as distributed. BPA headline dispatch uses the Table C Load'
  'Shaping schedule in `data/bpa_pf24_lmp_wy2024.csv`. The price figure uses'
- 'the separate Table J schedule. This script reads saved results.'};
+ 'the same Table C schedule. This script reads saved results.'};
 fprintf(fid, '%s\n', tail{:});
 fclose(fid);
 fprintf('\n  PROVENANCE.md                written\n');

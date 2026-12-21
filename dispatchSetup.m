@@ -75,6 +75,20 @@ if ~isfield(cfg,'TrackBand'), cfg.TrackBand=0; end
 % so full pools are never pulled down toward the historical mean).
 if ~isfield(cfg,'TrackSide'), cfg.TrackSide='both'; end
 trackBelow=strcmpi(cfg.TrackSide,'below');
+% Normalize by each reservoir's usable capacity, or use the mean capacity
+% to give equal absolute storage deviations the same penalty at every dam.
+if ~isfield(cfg,'TrackNormalization')
+    cfg.TrackNormalization='capacity';
+    if isfield(C,'physicalParams') && strcmp(C.physicalParams,'published')
+        cfg.TrackNormalization='mean_capacity';
+    end
+end
+cfg.TrackNormalization=validatestring(cfg.TrackNormalization,{'capacity','mean_capacity'});
+trackCapacity=[C.sys.R];
+if strcmp(cfg.TrackNormalization,'mean_capacity')
+    trackCapacity(:)=mean(trackCapacity);
+end
+trackPenalty=cfg.Theta./trackCapacity;
 if ~isfield(cfg,'ProgressHours'), cfg.ProgressHours=168; end
 if ~isfield(cfg,'Verbose'), cfg.Verbose=true; end
 % ChanceSides: 'lower' (default) enforces the chance constraint only on the
@@ -387,6 +401,7 @@ D.probCache=probCache; D.z=z;
 % resolved switches; cfg comes back because every default is filled in above
 D.cfg=cfg; D.solutionMethod=solutionMethod; D.marginRule=marginRule; D.lowerOnly=lowerOnly;
 D.trackBelow=trackBelow;
+D.trackPenalty=trackPenalty;
 
 % run bookkeeping
 D.runTimer=runTimer; D.scenarioID=scenarioID; D.scenarioSeed=scenarioSeed;

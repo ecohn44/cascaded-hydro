@@ -205,4 +205,4 @@ coefficients in `data/archx_params.csv`; both were estimated on the full
 eight-year record before any dispatch was solved, and both are read by the
 controller as distributed. BPA headline dispatch uses the Table C Load
 Shaping schedule in `data/bpa_pf24_lmp_wy2024.csv`. The price figure uses
-the separate Table J schedule. This script reads saved results.
+the same Table C schedule. This script reads saved results.

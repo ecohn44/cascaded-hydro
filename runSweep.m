@@ -41,6 +41,7 @@ addParameter(p,'MeanForecast','paperform');  % 'paperform' or 'ridge24'
 addParameter(p,'Theta',0);
 addParameter(p,'TrackBand',0);
 addParameter(p,'TrackSide','both');   % 'both' or 'below'
+addParameter(p,'TrackNormalization','capacity');  % 'capacity' or 'mean_capacity'
 addParameter(p,'PriceMode','flat');   % 'flat', 'hourly', or 'bpa'
 addParameter(p,'PriceFlatten',0);     % 0 = TOU as-is, 1 = flat; compresses toward the mean
 addParameter(p,'PriceNoiseSigma',0);  % log-sd of the real-time price departure (0 = off)
@@ -51,6 +52,7 @@ addParameter(p,'WorldKappa',1);       % severity of the REALIZED world (1 = fitt
 addParameter(p,'PolicyKappa',1);      % scale of the sigma the OPTIMIZER assumes (1 = fitted)
 addParameter(p,'FloorPct',0.20);      % lower-envelope percentile (0.20 = P20)
 addParameter(p,'PowerModel','fixed');   % 'fixed' or 'mccormick'
+addParameter(p,'PhysicalParams','historical'); % 'historical' or 'published'
 addParameter(p,'ChanceSides','lower');
 addParameter(p,'Year',2024);
 addParameter(p,'SaveTrajEpsilon',0.10);
@@ -60,22 +62,55 @@ addParameter(p,'BankFile',fullfile(root,'data','scenario_bank_WY2024_N10_seed202
 %% 2. Output folder and the sweep config
 parse(p,varargin{:}); cfg=p.Results;
 cfg.MeanForecast=validatestring(cfg.MeanForecast,{'paperform','ridge24'});
+cfg.ChanceSides=validatestring(cfg.ChanceSides,{'lower','both'});
+cfg.PhysicalParams=validatestring(cfg.PhysicalParams,{'historical','published'});
+if strcmp(cfg.PhysicalParams,'published') && any(strcmp(p.UsingDefaults,'TrackNormalization'))
+    cfg.TrackNormalization='mean_capacity';
+end
+cfg.TrackNormalization=validatestring(cfg.TrackNormalization,{'capacity','mean_capacity'});
 
 outDir=fullfile(root,'results','runs',cfg.Tag);
 jobDir=fullfile(outDir,'jobs');
 cfgFile=fullfile(outDir,'sweep_config.mat');
 if ~isempty(dir(fullfile(jobDir,'*.mat')))
     previousMean='paperform';  % jobs saved before this option used paper form
+    previousTrackNormalization='capacity';
+    previousChanceSides='lower';
+    previousPhysicalParams='historical';
     if isfile(cfgFile)
         previous=load(cfgFile,'cfg');
         if isfield(previous.cfg,'MeanForecast')
             previousMean=previous.cfg.MeanForecast;
+        end
+        if isfield(previous.cfg,'TrackNormalization')
+            previousTrackNormalization=previous.cfg.TrackNormalization;
+        end
+        if isfield(previous.cfg,'ChanceSides')
+            previousChanceSides=previous.cfg.ChanceSides;
+        end
+        if isfield(previous.cfg,'PhysicalParams')
+            previousPhysicalParams=previous.cfg.PhysicalParams;
         end
     end
     if ~strcmpi(cfg.MeanForecast,previousMean)
         error('runSweep:MeanForecastTagMismatch', ...
             'Tag "%s" has %s jobs. Use a fresh tag for %s.', ...
             cfg.Tag,previousMean,cfg.MeanForecast);
+    end
+    if ~strcmpi(cfg.TrackNormalization,previousTrackNormalization)
+        error('runSweep:TrackNormalizationTagMismatch', ...
+            'Tag "%s" has %s tracking jobs. Use a fresh tag for %s.', ...
+            cfg.Tag,previousTrackNormalization,cfg.TrackNormalization);
+    end
+    if ~strcmpi(cfg.ChanceSides,previousChanceSides)
+        error('runSweep:ChanceSidesTagMismatch', ...
+            'Tag "%s" uses %s chance constraints. Use a fresh tag for %s.', ...
+            cfg.Tag,previousChanceSides,cfg.ChanceSides);
+    end
+    if ~strcmpi(cfg.PhysicalParams,previousPhysicalParams)
+        error('runSweep:PhysicalParamsTagMismatch', ...
+            'Tag "%s" uses %s physical parameters. Use a fresh tag for %s.', ...
+            cfg.Tag,previousPhysicalParams,cfg.PhysicalParams);
     end
 end
 if ~isfolder(jobDir), mkdir(jobDir); end
@@ -111,7 +146,7 @@ fprintf('[%s] %s: %d jobs, %d done, %d pending, %d h each.\n', ...
 if cfg.PlanOnly
     T=struct('cfg',cfg,'pending',pending); return
 end
-C0=dataload(root,cfg.Year,cfg.FloorPct,7);
+C0=dataload(root,cfg.Year,cfg.FloorPct,7,cfg.PhysicalParams);
 B=load(cfg.BankFile,'bank'); bank=B.bank;
 if ~isempty(pending)
     if cfg.Workers>1

@@ -298,7 +298,7 @@ rolling forecast. Downstream projects retain the release-and-ramp ARCH-X world.
 gives the reconstruction, the two models, the estimator and the normalisation,
 and relates the stored coefficients to the reported ones. Dispatch uses
 the BP-24 Table C Load Shaping rates as its fixed hourly tariff proxy.
-The price figure shows the separate Table J PF Tier 1 Equivalent rates.
+The price figure shows the same Table C Load Shaping rates used by dispatch.
 Use a fresh sweep tag when switching tariff schedules.
 
 ### `fitting/`

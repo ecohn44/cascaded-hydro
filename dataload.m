@@ -2,7 +2,7 @@
 % DATA LOADING AND CASE CONSTRUCTION
 % ========================================================================
 
-function C = dataload(root, year, lowerProbability, halfWindowDays)
+function C = dataload(root, year, lowerProbability, halfWindowDays, physicalParams)
 % Load one water year and build its historical storage envelope
 %
 % Inputs:
@@ -10,6 +10,7 @@ function C = dataload(root, year, lowerProbability, halfWindowDays)
 %   year             - water year to evaluate, e.g. 2024
 %   lowerProbability - percentile for the lower envelope, 0.20 for P20
 %   halfWindowDays   - half-width of the seasonal pooling window, in days
+%   physicalParams   - 'historical' (default) or 'published' project bounds
 %
 % Outputs:
 %   C                - the case struct: unit parameters, topology, the
@@ -50,6 +51,8 @@ end
 assert(isfolder(fullfile(root,'data')), 'dataload:noData', ...
     ['No data/ folder under "%s". Pass the repository root explicitly, or ' ...
      'set DDU_DATA_ROOT.'], root);
+if nargin < 5, physicalParams = 'historical'; end
+physicalParams = validatestring(physicalParams,{'historical','published'});
 
 %% 2. Read the input record
 S = load(fullfile(root, 'data', 'inputs.mat'));
@@ -63,6 +66,7 @@ Z = load(fullfile(root, 'data', 'conditioned_shocks.mat'));
 
 %% 3. Case identity, topology and constants
 C.year = year;
+C.physicalParams = physicalParams;
 C.units = {'MCN','JDA','TDA','BON'};
 C.upstream = [0 1 2 3];              % 0 means exogenous Priest Rapids
 C.lag = [12 1 0 2];
@@ -102,6 +106,28 @@ T = 8760;
 unitFields = {'umin','umax','rr_up','rr_dn','pmax','R', ...
               'fb0','fb_slope','tw_a','tw_b'};
 rawParams = jsondecode(S.params);
+originalParams = rawParams;
+if strcmp(physicalParams,'published')
+    % Columns: lower forebay (ft), upper forebay (ft), usable storage (kaf),
+    % main generator nameplate capacity (MW). Order: MCN, JDA, TDA, BON.
+    %
+    % Nameplate ratings: USACE project homepages.
+    % Operating elevations and usable storage: DOE/EIS-0163, Table 2.2-1.
+    % JDA uses the full 255-268 ft seasonal envelope as its static bounds.
+    % P15 represents seasonal restrictions within the EIS ranges.
+    % https://www.energy.gov/nepa/articles/eis-0163-final-environmental-impact-statement#page=77
+    published = [335.0 340.0 185.0  980;
+                 255.0 268.0 500.0 2160;
+                 155.0 160.0  53.0 1780;
+                  71.5  76.5 100.0 1050];
+    for i = 1:n
+        u = C.units{i};
+        rawParams.(u).R = published(i,3);
+        rawParams.(u).pmax = published(i,4);
+        rawParams.(u).fb0 = published(i,1);
+        rawParams.(u).fb_slope = (published(i,2)-published(i,1))/published(i,3);
+    end
+end
 fieldOrder = {};
 for i = n:-1:1
     assert(isfield(rawParams, C.units{i}), 'dataload:noUnit', ...
@@ -148,6 +174,17 @@ for i = 1:n
         historicalStorage, lowerProbability, halfWindowDays);
     C.qHigh(:,i) = project.R * ones(T,1);
     C.obs(:,i) = col(S.(sprintf('%s_%d_obs',u,year)));
+    if strcmp(physicalParams,'published')
+        % Preserve historical forebay elevations when changing the storage
+        % origin and slope. The increasing affine transformation commutes
+        % with the seasonal mean and percentile, so apply it to both.
+        original = originalParams.(u);
+        scale = original.fb_slope/project.fb_slope;
+        offset = (original.fb0-project.fb0)/project.fb_slope;
+        C.obs(:,i) = offset + scale*C.obs(:,i);
+        C.ref(:,i) = offset + scale*C.ref(:,i);
+        C.qLow(:,i) = offset + scale*C.qLow(:,i);
+    end
     C.local(:,i) = col(S.(sprintf('%s_%d_local',u,year)));
     C.outObs(:,i) = col(S.(sprintf('%s_%d_out_obs',u,year)));
     C.ar(i,:) = reshape(S.(sprintf('%s_%d_ar',u,year)),1,[]);

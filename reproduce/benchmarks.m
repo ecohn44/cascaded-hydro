@@ -158,7 +158,8 @@ fprintf('  z for reference: eps 0.05 -> %.4f, eps 0.01 -> %.4f\n\n', ...
 cfg.BankFile = fullfile(ROOT,'data','scenario_bank_WY2024_N10_seed20260920_T8760.mat');
 assert(isfile(cfg.BankFile), 'missing the shock bank: %s', cfg.BankFile);
 
-C0 = dataload(ROOT, cfg.Year, cfg.FloorPct, 7);
+if ~isfield(cfg,'PhysicalParams'), cfg.PhysicalParams='historical'; end
+C0 = dataload(ROOT, cfg.Year, cfg.FloorPct, 7, cfg.PhysicalParams);
 B  = load(cfg.BankFile,'bank');  bank = B.bank;
 
 %% ------------------------------------------------------------- the job list
@@ -285,6 +286,7 @@ try
         'WorldKappa',cfg.WorldKappa,'PolicyKappa',cfg.PolicyKappa, ...
         'PowerModel',cfg.PowerModel, ...
         'MarginRule',job.rule);
+    if isfield(cfg,'TrackNormalization'), cr.TrackNormalization=cfg.TrackNormalization; end
     switch job.rule
         case 'robust'
             cr.Gamma = job.val;

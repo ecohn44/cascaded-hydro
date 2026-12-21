@@ -22,7 +22,6 @@ root=fileparts(mfilename('fullpath'));
 addpath(root); addpath(fullfile(root,'functions'));
 outDir=fullfile(root,'results','runs',tag);
 d=dir(fullfile(outDir,'jobs','*.mat'));
-C=dataload(root,2024,0.20,7);
 % The job files do not record Theta or the kappa knobs, so read
 % them from the sweep config beside them. Without this, summaries from a
 % theta sweep are distinguishable only by folder name and cannot be safely
@@ -30,11 +29,15 @@ C=dataload(root,2024,0.20,7);
 SW=struct();
 cfgFile=fullfile(outDir,'sweep_config.mat');
 if isfile(cfgFile), Z=load(cfgFile,'cfg'); SW=Z.cfg; end
+swPhysical = string(getfield_or(SW,'PhysicalParams',"historical"));
+C=dataload(root,2024,0.20,7,swPhysical);
 swTheta   = getfield_or(SW,'Theta',NaN);
 swPolK    = getfield_or(SW,'PolicyKappa',NaN);
 swWorldK  = getfield_or(SW,'WorldKappa',NaN);
 swFloor   = getfield_or(SW,'FloorPct',NaN);
+swChanceSides = string(getfield_or(SW,'ChanceSides',"lower"));
 swTrack   = string(getfield_or(SW,'TrackSide',""));
+swTrackNormalization = string(getfield_or(SW,'TrackNormalization',"capacity"));
 swPower   = string(getfield_or(SW,'PowerModel',""));
 swPFlat   = getfield_or(SW,'PriceFlatten',NaN);
 %% 2. One row per finished job
@@ -83,7 +86,10 @@ for q=1:numel(d)
         'price_mean',getfield_or(sm,'price_mean_usd_per_mwh',NaN), ...
         'theta',swTheta,'sigma_model',"archx_release_ramp",'policy_kappa',swPolK, ...
         'mean_forecast',string(getfield_or(sm,'mean_forecast','paperform')), ...
+        'chance_sides',string(getfield_or(sm,'chance_sides',swChanceSides)), ...
         'world_kappa',swWorldK,'floor_pct',swFloor,'track_side',swTrack, ...
+        'track_normalization',string(getfield_or(sm,'track_normalization',swTrackNormalization)), ...
+        'physical_params',swPhysical, ...
         'power_model',swPower,'price_flatten',swPFlat, ...
         'tot_raw_neg_hrs',getfield_or(sm,'total_inflow_raw_neg_hours',NaN), ...
         'tot_real_neg_hrs',getfield_or(sm,'total_inflow_real_neg_hours',NaN), ...
