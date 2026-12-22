@@ -83,4 +83,5 @@ function styleAxes(ax, FS)
     ax.FontSize = FS; ax.FontName = 'Times New Roman';
     ax.LineWidth = 0.7; ax.Box = 'on';
     ax.XColor = [0.25 0.25 0.25]; ax.YColor = [0.25 0.25 0.25];
+    xtickangle(ax,-45);
 end

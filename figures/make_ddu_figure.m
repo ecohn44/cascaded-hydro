@@ -1,12 +1,9 @@
 %MAKE_DDU_FIGURE  Fig. 1: empirical evidence for DDU at The Dalles (TDA).
 %
-%   (a) fig2f_sigma_release  Std. dev. of forecast error per effective-release
-%                            bin (test years).
-%   (b) fig1b_raincloud      Rain cloud plot of the forecast error per
-%                            effective-release bin, test years, coloured on
-%                            the scale of (a).
-%   (c) fig2d_ddu_window     Two-week window: DDU and DIU 95% bands vs. the
-%                            realized forecast error.
+%   (a) Raincloud of forecast error per effective-release bin (test years).
+%   (b) Std. dev. of forecast error per effective-release bin (test years).
+%   (c) Two-week window: DDU and DIU 95% bands vs. realized forecast error.
+%   All three panels are exported together as fig1_ddu_combined.{pdf,png}.
 %
 %   RESIDUAL_MODEL selects a saved hourly reconstruction fit or the native
 %   six-hour audit fit. Each view uses its own residuals and ARCH-X parameters.
@@ -21,10 +18,10 @@ if ~isfolder(FIGD), mkdir(FIGD); end
 
 DAM  = 'TDA';
 RESIDUAL_MODEL = 'ridge24';       % 'ridge24' | 'paperform' | 'native_6h'
-SHOW_RAINCLOUD = true;            % show the distributions in the same bins
 CMS  = 28.3168;                 % m^3/s per kcfs
-FIGW = 7.16;                    % inches, IEEE double-column width
-FS   = 14;                      % font size
+FIGW = 7.6;                     % figure width, inches
+FS   = 18;                      % axis titles and panel labels
+TICK_FS = 16;                   % tick labels and legend
 
 DIU_C = [  0 114 178]/255;
 DDU_C = [213  94   0]/255;
@@ -86,67 +83,71 @@ bin = discretize(Ut, quantile(Ut, linspace(0, 1, NBIN+1)));
 ctr = splitapply(@mean, Ut, bin)';         % mean release per bin
 sd  = splitapply(@std,  Et, bin)';         % std. dev. of forecast error per bin
 
-%% ===================================================== (a) SIGMA vs RELEASE
+%% ------------------------------------------------------------- FIGURE
+f = figure('Units','inches', 'Position',[1 1 FIGW 11.2], 'Color','w');
+tl = tiledlayout(f,3,1,'TileSpacing','compact','Padding','compact');
+tl.Units = 'normalized';
+tl.OuterPosition = [0 0 1 0.98];
+
+%% ============================================================ (a) RAINCLOUD
+% Match the manuscript raincloud from fitting/lognormalDistributions.ipynb.
+% Trim the largest 2% of absolute errors in each bin for this panel only.
+% Draw 250 points per bin and estimate the density from the same sample.
+keepRain = false(size(Et));
+for b = 1:NBIN
+    inBin = bin == b;
+    keepRain(inBin) = abs(Et(inBin)) <= quantile(abs(Et(inBin)),0.98);
+end
+rainCtr = splitapply(@mean, Ut(keepRain), bin(keepRain))';
+rainSD = splitapply(@std, Et(keepRain), bin(keepRain))';
+rainLo = min(rainSD) - 0.15*(max(rainSD) - min(rainSD));
+rainColorFor = @(v) interp1(linspace(rainLo,max(rainSD),size(DDU_LUT,1)), DDU_LUT, v);
+
+NRAIN = 250;
+rng(20260930);
+ax = nexttile(tl); hold(ax, 'on');
+for b = 1:NBIN
+    x = Et(keepRain & bin == b);
+    col = rainColorFor(rainSD(b));
+    n = min(NRAIN, numel(x));
+    rain = x(randperm(numel(x), n));
+    yy = linspace(min(rain), max(rain), 300);
+    bandwidth = std(rain)*n^(-1/5);  % Scott's rule, as in the original notebook
+    density = ksdensity(rain, yy, 'Bandwidth',bandwidth);
+    halfWidth = 0.4*density/max(density);
+    fill(ax, [b + zeros(size(yy)), fliplr(b + halfWidth)], ...
+         [yy, fliplr(yy)], col, 'EdgeColor','none');
+    scatter(ax, b - 0.05 - 0.25*rand(n,1), rain, 8, col, 'filled');
+end
+xlim(ax, [0.4 NBIN+0.6]); ylim(ax, [-1000 1000]);
+xticks(ax, 1:NBIN); xticklabels(ax, withCommas(round(rainCtr,-2)));
+yticks(ax, -900:300:900);
+xlabel(ax, {'Upstream Release (m^3/s)', '(a)'});
+ylabel(ax, 'Forecast Error (m^3/s)');
+styleAxes(ax, FS, TICK_FS); ax.XColor = 'k'; ax.YColor = 'k';
+
+%% ===================================================== (b) SIGMA vs RELEASE
 % Colour scale spans the bar heights, floored 15% below the smallest
 cLo = min(sd) - 0.15 * (max(sd) - min(sd));
 colorFor = @(v) interp1(linspace(cLo, max(sd), size(DDU_LUT,1)), DDU_LUT, v);
 
-f  = figure('Units','inches', 'Position',[1 1 FIGW 3.2], 'Color','w');
-ax = axes(f); hold(ax, 'on');
+ax = nexttile(tl); hold(ax, 'on');
 hb = bar(ax, 1:NBIN, sd, 0.64, 'FaceColor','flat', ...
          'EdgeColor',[0.357 0.486 0.569], 'LineWidth',0.7);
 hb.CData = colorFor(sd(:));
 
 xlim(ax, [0.4 NBIN+0.6]);  ylim(ax, [0 max(sd)*1.08]);
 xticks(ax, 1:NBIN);  xticklabels(ax, withCommas(round(ctr, -2)));
-xlabel(ax, 'Upstream Release (m^3/s)');
+xlabel(ax, {'Upstream Release (m^3/s)', '(b)'});
 ylabel(ax, 'Standard Deviation (m^3/s)');
-styleAxes(ax, FS);  ax.XColor = 'k';  ax.YColor = 'k';
-exportFig(f, FIGD, ['fig2f_sigma_release' suffix]);
-
-%% ============================================================ (b) RAINCLOUD
-% Use all residuals for each density and summary; sample only the rain dots.
-% Draw the elements explicitly so this also works on MATLAB R2025b.
-if SHOW_RAINCLOUD
-    NRAIN = 250;
-    rng(20260930);
-    f = figure('Units','inches', 'Position',[1 1 FIGW 3.4], 'Color','w');
-    ax = axes(f); hold(ax, 'on');
-    yline(ax, 0, 'Color',[0.85 0.85 0.85]);
-    for b = 1:NBIN
-        x = Et(bin == b);
-        col = colorFor(sd(b));
-        n = min(NRAIN, numel(x));
-        rain = x(randperm(numel(x), n));
-        limits = quantile(x, [0.001 0.999]);
-        yy = linspace(min(limits(1), min(rain)), max(limits(2), max(rain)), 200);
-        density = ksdensity(x, yy);
-        halfWidth = 0.36 * density / max(density);
-        fill(ax, [b + zeros(size(yy)), fliplr(b + halfWidth)], ...
-             [yy, fliplr(yy)], col, 'EdgeColor','none', 'FaceAlpha',0.8);
-        scatter(ax, b - 0.10 - 0.25*rand(n,1), rain, 7, col, 'filled', ...
-                'MarkerFaceAlpha',0.35, 'MarkerEdgeAlpha',0.35);
-        q = quantile(x, [0.10 0.25 0.50 0.75 0.90]);
-        plot(ax, [b b], q([1 5]), 'Color',INK, 'LineWidth',0.8);
-        plot(ax, [b b], q([2 4]), 'Color',INK, 'LineWidth',3);
-        plot(ax, b, q(3), 'o', 'MarkerSize',4, ...
-             'MarkerFaceColor','w', 'MarkerEdgeColor',INK);
-    end
-    xlim(ax, [0.4 NBIN+0.6]);
-    xticks(ax, 1:NBIN);  xticklabels(ax, withCommas(round(ctr, -2)));
-    xlabel(ax, 'Upstream Release (m^3/s)');
-    ylabel(ax, 'Forecast Error (m^3/s)');
-    styleAxes(ax, FS);
-    exportFig(f, FIGD, ['fig1b_raincloud' suffix]);
-end
+styleAxes(ax, FS, TICK_FS); ax.XColor = 'k'; ax.YColor = 'k';
 
 %% ========================================================= (c) DDU WINDOW
 win = dt >= datetime(2024,7,10) & dt <= datetime(2024,7,24);
 tw  = dt(win);
 z   = 1.959964;                            % 95% two-sided
 
-f  = figure('Units','inches', 'Position',[1 1 FIGW 2.8], 'Color','w');
-ax = axes(f); hold(ax, 'on');
+ax = nexttile(tl); hold(ax, 'on');
 fill(ax, [tw; flipud(tw)], z*sigDIU*[ones(size(tw)); -ones(size(tw))], DIU_C, ...
      'FaceAlpha',0.18, 'EdgeColor','none', 'DisplayName','DIU');
 plot(ax, tw,  z*sig(win), 'Color',DDU_C, 'LineWidth',1.5, 'HandleVisibility','off');
@@ -155,14 +156,19 @@ plot(ax, tw, E(win), 'Color',INK, 'LineWidth',1.2, 'DisplayName','Realized Forec
 yline(ax, 0, 'Color',[0.85 0.85 0.85], 'HandleVisibility','off');
 
 xlim(ax, [tw(1) tw(end)]);
+ylim(ax, [-1500 1500]); yticks(ax, -1500:500:1500);
+xlabel(ax, '(c)');
 ylabel(ax, 'Forecast Error (m^3/s)');
-legend(ax, 'Location','southoutside', 'Orientation','horizontal', 'Box','off', 'FontSize',FS);
-styleAxes(ax, FS);
-exportFig(f, FIGD, ['fig2d_ddu_window' suffix]);
+styleAxes(ax, FS, TICK_FS);
+legend(ax, 'Location','south', 'Orientation','horizontal', 'Box','off', ...
+    'FontSize',TICK_FS, 'FontName','Times New Roman');
+exportFig(f, FIGD, ['fig1_ddu_combined' suffix]);
 
 %% ---------------------------------------------------------------- helpers
-function styleAxes(ax, FS)
-ax.FontSize = FS-1; ax.FontName = 'Times New Roman'; ax.LineWidth = 0.6;
+function styleAxes(ax, FS, tickFS)
+ax.FontSize = tickFS; ax.FontName = 'Times New Roman'; ax.LineWidth = 0.6;
+ax.LabelFontSizeMultiplier = FS/tickFS;
+ax.TickDir = 'in';
 ax.XColor = [0.33 0.33 0.33]; ax.YColor = [0.33 0.33 0.33]; ax.Box = 'on';
 end
 

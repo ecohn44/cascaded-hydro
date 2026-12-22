@@ -1,95 +1,96 @@
 %% ========================================================================
-% TEST: SIMULATED TOTAL INFLOW (Reviewer 2.1c)
+% TEST: NONNEGATIVE TOTAL INFLOW (Reviewer 2.1c)
 % ========================================================================
 %
-% Does the simulated world ever produce negative TOTAL inflow
-% (routed upstream release + local inflow) to a reservoir?
+%   Run it: >> run('tests/inflowCheck.m')
 %
-%   Run it:  >> inflowCheck        (script, about 18 minutes on 7 workers)
+% Test the published theta=400, epsilon=0.05 setting with the
+% nonnegative total-inflow clamp. Keep the original local AR(1), ARCH-X,
+% routing, seasonal floor, and paired shocks. Use a separate tag so the
+% original paper results remain available for comparison.
 %
-% Settings are the headline grid's (reproduce/headlineGrid.m) at theta = 400
-% and eps = 0.05, BON only, all 10 scenarios of the paired bank. runSweep
-% always adds the DIU arm next to DDU, so this is 20 full-year jobs at about
-% 320 s each. Nothing in dispatch or the world changes: realtimeSimulation
-% only RECORDS total inflow before and after the storage projection
-% (realtimeSimulation.m, after line 658), and collectResults writes the new
-% columns:
-%
-%   tot_raw_neg_hrs    project-hours with routed + raw local inflow < 0
-%                      (before the projection that keeps storage >= 0)
-%   tot_real_neg_hrs   the same after the projection
-%   tot_raw_min_kcfs   minimum total inflow before the projection
-%   tot_real_min_kcfs  minimum total inflow after the projection
-%   local_neg_hrs      project-hours with negative local inflow
-%   inflow_proj_hrs    project-hours where the storage projection fired
-%
-% Full trajectories (total_inflow_raw, total_inflow_real, routed) are saved
-% in results/runs/BPA_INFLOW_TH0000400/jobs/*.mat under traj.
-%
-% Regression check: scenarios 1-4 must reproduce energy and lower IVI of the
-% published BPA_HL2_TH0000400 rows at eps = 0.05. A mismatch means the code
-% has drifted since those runs (check tests/verifyParity.m), not that the
-% recording changed the simulation.
+% The default is a quick full-year BON check for one paired scenario.
+% Set SCENARIOS=1:4 and METHOD='SSH' for the Table IV comparison.
 
 clear; clc;
 
 root = fileparts(fileparts(mfilename('fullpath')));
 addpath(root); addpath(fullfile(root,'functions'));
 
-TAG = 'BPA_INFLOW_TH0000400';
+SCENARIOS = 1;
+METHOD = 'BON';
+TAG = 'BPA_INFLOW_CLAMP_RAWSTATE_TH0000400';
+referenceTag = 'BPA_HL2_TH0000400';
+referenceDir = fullfile(root,'results','runs',referenceTag);
+saved = load(fullfile(referenceDir,'sweep_config.mat'),'cfg');
+cfg = saved.cfg;
+assert(strcmp(cfg.SigmaModel,'archx'),'Expected the original ARCH-X model.');
+cfg.BankFile = fullfile(root,'data','scenario_bank_WY2024_N10_seed20260920_T8760.mat');
+cfg.Tag = TAG;
+cfg.Scenarios = SCENARIOS;
+cfg.Epsilon = 0.05;
+cfg.Methods = {METHOD};
+cfg.Workers = min(cfg.Workers,2*numel(SCENARIOS));
+cfg.SaveTrajEpsilon = cfg.Epsilon;
+cfg.SaveTrajKappa = [0 1];
+cfg.ClampTotalInflow = true;
+cfg.PlanOnly = false;
 
-base = { ...
-    'Horizon',24, 'Year',2024, ...
-    'SigmaModel','archx', 'PowerModel','mccormick', ...
-    'ChanceMode','on', 'ChanceSides','lower', ...
-    'TrackSide','both', 'TrackBand',0, 'FloorPct',0.20, ...
-    'PriceMode','bpa', 'PriceFlatten',0, ...
-    'PriceNoiseSigma',0.30, 'PriceNoiseRho',0.80, ...
-    'WorldKappa',1, 'Kappa',1, 'PolicyKappa',1, ...
-    'Workers',7 };
+%% 1. Run the paired comparison (resumable under the new tag)
+args = reshape([fieldnames(cfg),struct2cell(cfg)].',1,[]);
+T = runSweep(args{:});
+T = T(ismember(T.scen,SCENARIOS) & T.method==string(METHOD) & abs(T.eps-0.05)<1e-9,:);
+assert(height(T)==2*numel(SCENARIOS) && all(T.hours==cfg.MaxHours), ...
+    'Incomplete clamp check. Inspect failed jobs and rerun to resume.');
 
-fprintf('[%s] inflowCheck: %s, 10 scenarios x {DIU, DDU}, BON, eps 0.05\n', ...
-    datestr(now,'HH:MM'), TAG);
-
-%% 1. Run (resumable under the same Tag)
-T = runSweep('Tag',TAG, base{:}, ...
-    'Theta',400, 'Scenarios',1:10, 'Epsilon',0.05, ...
-    'Methods',{'BON'}, 'MaxHours',8760, ...
-    'SaveTrajEpsilon',0.05, 'SaveTrajKappa',[0 1]);
-
-%% 2. Total-inflow results
-cols = {'scen','policy','method','tot_raw_neg_hrs','tot_real_neg_hrs', ...
-        'tot_raw_min_kcfs','tot_real_min_kcfs','local_neg_hrs','inflow_proj_hrs'};
-fprintf('\nTotal inflow per job (kcfs; 1 kcfs = 28.3168 m^3/s):\n');
-disp(T(:,cols));
-for pol = ["DIU","DDU"]
-    s = T(T.policy==pol,:);
-    fprintf(['%s: negative total inflow before projection in %d project-hours ' ...
-             '(%d of %d scenarios); after projection %d; min %.1f kcfs = %.0f m^3/s\n'], ...
-        pol, sum(s.tot_raw_neg_hrs), nnz(s.tot_raw_neg_hrs>0), height(s), ...
-        sum(s.tot_real_neg_hrs), min(s.tot_raw_min_kcfs), 28.3168*min(s.tot_raw_min_kcfs));
+%% 2. Count negative draws and the actual mass-balance correction
+KAF = 0.0826446;   % kaf per kcfs-hour, as in dataload.m
+n = height(T);
+negativeHours = zeros(n,1);
+negativeDraws = zeros(n,1);
+projectHours = zeros(n,1);
+correctedKaf = zeros(n,1);
+realizedKaf = zeros(n,1);
+for r = 1:n
+    file = sprintf('s%02d_e050_%s_k%03d_%s.mat', ...
+        T.scen(r),char(T.policy(r)),round(100*T.kappa(r)),METHOD);
+    S = load(fullfile(root,'results','runs',TAG,'jobs',file),'summary','traj');
+    raw = S.traj.total_inflow_raw;
+    realized = S.traj.total_inflow_real;
+    assert(S.summary.clamp_total_inflow && isequal(realized,max(raw,0)), ...
+        'Run does not use the expected total-inflow clamp: %s',file);
+    negativeHours(r) = nnz(any(raw<0,2));
+    negativeDraws(r) = nnz(raw<0);
+    projectHours(r) = numel(raw);
+    correctedKaf(r) = KAF*sum(realized-raw,'all');
+    realizedKaf(r) = KAF*sum(realized,'all');
 end
 
-%% 3. Regression against the published headline rows
-refFile = fullfile(root,'results','runs','BPA_HL2_TH0000400', ...
-    'summary_BPA_HL2_TH0000400.csv');
-ref = readtable(refFile, 'TextType','string');
-nOK = 0; nCmp = 0;
-for r = 1:height(T)
-    if T.scen(r) > 4, continue; end
-    k = find(ref.scen==T.scen(r) & abs(ref.eps-0.05)<1e-9 & ...
-             ref.policy==T.policy(r) & ref.method=="BON" & ...
-             abs(ref.kappa-T.kappa(r))<1e-9, 1);
-    if isempty(k), continue; end
-    nCmp = nCmp + 1;
-    dE = abs(T.energy_MWh(r)-ref.energy_MWh(k)) / max(abs(ref.energy_MWh(k)),1);
-    dI = abs(T.lower_ivi_kaf(r)-ref.lower_ivi_kaf(k)) / max(abs(ref.lower_ivi_kaf(k)),1);
-    if dE < 1e-9 && dI < 1e-9
-        nOK = nOK + 1;
-    else
-        fprintf('  MISMATCH s%d %s: energy rel diff %.2e, IVI rel diff %.2e\n', ...
-            T.scen(r), T.policy(r), dE, dI);
-    end
+disp(table(T.scen,T.policy,negativeHours,negativeDraws,correctedKaf, ...
+    100*correctedKaf./realizedKaf,'VariableNames', ...
+    {'scenario','policy','negative_hours','negative_project_hours','corrected_kaf','correction_pct'}));
+fprintf('\nHours with any negative draw: %d / %d (%.4f%%)\n', ...
+    sum(negativeHours),sum(T.hours),100*sum(negativeHours)/sum(T.hours));
+fprintf('Negative project-hours: %d / %d (%.4f%%)\n', ...
+    sum(negativeDraws),sum(projectHours),100*sum(negativeDraws)/sum(projectHours));
+fprintf('Negative draws per simulated hour (previous audit convention): %.4f%%\n', ...
+    100*sum(negativeDraws)/sum(T.hours));
+fprintf('Correction: %.4f kaf / %.4f kaf realized inflow (%.6f%%)\n', ...
+    sum(correctedKaf),sum(realizedKaf),100*sum(correctedKaf)/sum(realizedKaf));
+assert(all(T.tot_real_neg_hrs==0),'Negative realized total inflow remains.');
+
+%% 3. Compare with the same original headline scenarios
+ref = readtable(fullfile(referenceDir,['summary_' referenceTag '.csv']), ...
+    'TextType','string');
+ref = ref(ismember(ref.scen,SCENARIOS) & ref.method==string(METHOD) & abs(ref.eps-0.05)<1e-9,:);
+fprintf('\nOriginal versus clamped dispatch (same scenarios):\n');
+for policy = ["DIU","DDU"]
+    original = ref(ref.policy==policy,:);
+    clamped = T(T.policy==policy,:);
+    assert(isequal(sort(original.scen),sort(clamped.scen)), ...
+        'Original and clamped scenario sets differ.');
+    fprintf('%s: generation %.3f -> %.3f GWh, IVI %.3f -> %.3f Mm^3, revenue %.3f -> %.3f M$\n', ...
+        policy,mean(original.energy_MWh)/1000,mean(clamped.energy_MWh)/1000, ...
+        1.23348*mean(original.lower_ivi_kaf),1.23348*mean(clamped.lower_ivi_kaf), ...
+        mean(original.revenue_sched_usd)/1e6,mean(clamped.revenue_sched_usd)/1e6);
 end
-fprintf('\nRegression vs BPA_HL2_TH0000400: %d of %d rows identical.\n', nOK, nCmp);
-fprintf('[%s] inflowCheck done.\n', datestr(now,'HH:MM'));

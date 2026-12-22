@@ -12,14 +12,15 @@
 %   averaged over the four scenarios. Both metrics are signed so that
 %   POSITIVE ALWAYS MEANS DDU IS BETTER:
 %       generation  (DDU - DIU)/1e3, GWh     (more energy)
-%       violation   100*(DIU - DDU)/DIU      (less IVI)
+%       violation   100*(mean(DIU) - mean(DDU))/mean(DIU)  (less IVI),
+%                   using the same mean IVI values as the dispatch table.
 %   The colour scale spans the observed range, min to max, so the full ramp
 %   is used to separate cells rather than compressed against one end. The
 %   metric name labels the colorbar instead of sitting above the axes.
 %
-%   Outputs, two separate figures:
-%       figures_out/ddu_heatmap_generation.{pdf,png}
-%       figures_out/ddu_heatmap_violation.{pdf,png}
+%   Outputs, a single vertically stacked figure:
+%       figures_out/ddu_heatmaps.{pdf,png}
+%       (with _extended appended for the six-row grid)
 
 clear; clc; close all;
 
@@ -35,6 +36,8 @@ if INCLUDE_EXTENDED, THETAS = [3200 1600 THETAS]; end
 EPSVALS = [0.25 0.20 0.15 0.10 0.05 0.01];       % confidence 75% -> 99%
 METHOD  = "SSH";
 FS      = 14;
+CELL_FS = 14;
+LABEL_FS = 16;
 PAD     = 0.15;     % extend the scale this far below the smallest cell, as a
                     % fraction of the observed range, so no cell renders white
 
@@ -81,8 +84,9 @@ for r = 1:nR
         if isempty(ddu), continue; end
 
         genChange(r,c) = mean((ddu.energy_MWh - diu.energy_MWh)/1e3);
-        iviChange(r,c) = mean(100*(diu.lower_ivi_kaf - ddu.lower_ivi_kaf) ...
-                                 ./ diu.lower_ivi_kaf);
+        meanDIU = mean(diu.lower_ivi_kaf);
+        meanDDU = mean(ddu.lower_ivi_kaf);
+        iviChange(r,c) = 100*(meanDIU - meanDDU)/meanDIU;
     end
 end
 
@@ -103,10 +107,16 @@ g    = linspace(0,1,256)';
 cmap = 1 - g.*(1 - BLUE);
 
 panels = {genChange, iviChange};
-pname  = {'Generation gain (GWh)', 'Violation reduction (-%)'};
-pfile  = {'ddu_heatmap_generation', 'ddu_heatmap_violation'};
-if INCLUDE_EXTENDED, pfile = strcat(pfile,'_extended'); end
+pname  = {'Generation Gain (GWh)', 'Violation Reduction (%)'};
+plabel = {'(a)', '(b)'};
+pfile  = 'ddu_heatmaps';
+if INCLUDE_EXTENDED, pfile = [pfile '_extended']; end
 pfmt   = {'%.3f', '%.1f'};
+
+fig = figure('Color','w','Units','inches','Position',[1 1 6.6 6.6+(nR-4)]);
+tl = tiledlayout(fig,2,1,'TileSpacing','compact','Padding','compact');
+tl.Units = 'normalized';
+tl.OuterPosition = [0 0 1 0.96];  % top margin
 
 for p = 1:2
     A  = panels{p};
@@ -115,8 +125,7 @@ for p = 1:2
     lo = mn - PAD*(hi - mn);           % floor sits below the smallest cell,
                                        % so even that one carries visible tint
 
-    fig = figure('Color','w','Units','inches','Position',[1 1 6.6 3.7+0.6*(nR-4)]);
-    ax  = axes(fig);
+    ax = nexttile(tl);
     imagesc(ax, A, [lo hi]); colormap(ax, cmap); hold(ax,'on');
 
     for r = 1:nR
@@ -125,22 +134,28 @@ for p = 1:2
             shade = (v - lo)/(hi - lo);
             txt = [0 0 0] + (shade > 0.55)*([1 1 1]-[0 0 0]);
             text(ax, c, r, sprintf(pfmt{p}, v), 'HorizontalAlignment','center', ...
-                 'FontSize', FS-1, 'FontName','Times New Roman', 'Color', txt);
+                 'FontSize', CELL_FS, 'FontName','Times New Roman', 'Color', txt);
         end
     end
 
     xticks(ax,1:nC); xticklabels(ax, confLabels);
     yticks(ax,1:nR); yticklabels(ax, "\theta = " + string(THETAS));
-    xlabel(ax,'Chance-constraint confidence 1 - \epsilon');
     ax.FontName = 'Times New Roman'; ax.FontSize = FS;
     ax.TickLength = [0 0];
-    cb = colorbar(ax); cb.FontSize = FS-1;
+    if p == 1
+        xlabel(ax,plabel{p},'FontSize',FS);
+    else
+        confidenceTitle = sprintf('\\fontsize{%d}Chance-constraint confidence 1 - \\epsilon',LABEL_FS);
+        panelLabel = sprintf('\\fontsize{%d}%s',FS,plabel{p});
+        xlabel(ax,{confidenceTitle, panelLabel},'FontSize',FS,'Interpreter','tex');
+    end
+    cb = colorbar(ax); cb.FontSize = FS; cb.FontName = 'Times New Roman';
     cb.Label.String = pname{p};        % the panel title now labels the bar
-    cb.Label.FontSize = FS+1;
-
-    exportgraphics(fig, fullfile(FIGD,[pfile{p} '.pdf']), 'ContentType','vector');
-    exportgraphics(fig, fullfile(FIGD,[pfile{p} '.png']), 'Resolution', 300);
+    cb.Label.FontSize = LABEL_FS;
 end
+
+exportgraphics(fig, fullfile(FIGD,[pfile '.pdf']), 'ContentType','vector');
+exportgraphics(fig, fullfile(FIGD,[pfile '.png']), 'Resolution', 300);
 
 %% ---------------------------------------------------------------- REPORT
 fprintf('  generation gain     %+.3f to %+.3f GWh (median %+.3f)\n', ...
@@ -150,4 +165,4 @@ fprintf('  violation reduction %+.1f to %+.1f %%   (median %+.1f)\n', ...
 fprintf('  cells favouring DDU: generation %d/%d, violation %d/%d\n', ...
     sum(genChange(:) > 0), numel(genChange), ...
     sum(iviChange(:) > 0), numel(iviChange));
-fprintf('wrote %s and %s to %s\n', pfile{1}, pfile{2}, FIGD);
+fprintf('wrote %s to %s\n', pfile, FIGD);

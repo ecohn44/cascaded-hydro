@@ -6,6 +6,7 @@ from statistics import mean
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+from matplotlib.ticker import MaxNLocator
 import numpy as np
 from scipy.io import loadmat
 
@@ -56,8 +57,9 @@ for theta in tracking_weights:
     storage.append(monthly_mean(np.mean(trajectories, axis=0)))
     calibration.append(mean(revenue))
 
-plt.rcParams.update({'font.family': 'serif', 'font.size': 9,
-                     'axes.linewidth': 0.75, 'axes.labelsize': 9})
+plt.rcParams.update({'font.family': 'serif', 'font.serif': ['Times New Roman', 'DejaVu Serif'],
+                     'font.size': 15, 'axes.linewidth': 0.7, 'axes.labelsize': 16,
+                     'xtick.color': '#404040', 'ytick.color': '#404040'})
 month = np.arange(1, 13)
 colors = np.array([[162, 208, 124], [108, 174, 72], [67, 133, 44], [15, 58, 11]]) / 255
 ramp = np.stack([np.interp(np.linspace(0, 1, len(tracking_weights)),
@@ -74,17 +76,18 @@ def draw_tracking(ax, lo, rf, curves, title, ylabel):
     ax.plot(month, lo, '--', color='black', lw=1.0, label='P20 floor')
     ax.plot(month, rf, color='#2a78d6', lw=1.7, label='Reference')
     for theta, values, color in zip(tracking_weights, curves, ramp):
-        ax.plot(month, values, color=color, marker='o', markersize=3.7, lw=1.35,
+        ax.plot(month, values, color=color, marker='o', markersize=4.5, lw=1.8,
                 label=rf'$\theta={theta}$')
     ax.set(xlim=(1, 12), ylim=(ymin, ymax), xticks=month,
            xticklabels=month_labels, ylabel=ylabel)
-    ax.set_title(title, fontsize=10)
+    ax.set_title(title, fontsize=16)
+    plt.setp(ax.get_xticklabels(), rotation=-45, ha='left', rotation_mode='anchor')
     ax.tick_params(direction='in', top=True, right=True)
 
 
 for show_mean in (True, False):
     if show_mean:
-        fig = plt.figure(figsize=(7.5, 4.6), layout='constrained')
+        fig = plt.figure(figsize=(7.4, 5.0), layout='constrained')
         grid = fig.add_gridspec(3, 1, height_ratios=[2.25, 1.45, 0.36])
         ax_storage = fig.add_subplot(grid[0])
         draw_tracking(ax_storage, floor.mean(axis=1), reference.mean(axis=1),
@@ -95,13 +98,14 @@ for show_mean in (True, False):
         ax_legend = fig.add_subplot(grid[2])
         output = 'fig_tracking_calibration_mean_e050'
     else:
-        fig = plt.figure(figsize=(7.5, 6.5), layout='constrained')
+        fig = plt.figure(figsize=(7.4, 7.3), layout='constrained')
         grid = fig.add_gridspec(4, 2, height_ratios=[1.8, 1.8, 1.45, 0.30])
         tracking_axes = []
         for i, name in enumerate(dam_names):
             ax = fig.add_subplot(grid[i // 2, i % 2])
             draw_tracking(ax, floor[:, i], reference[:, i], [v[:, i] for v in storage],
                           name, 'Storage ($10^6$ m$^3$)' if i % 2 == 0 else '')
+            ax.tick_params(axis='x', labelsize=14)
             tracking_axes.append(ax)
         ax_calibration = fig.add_subplot(grid[2, :])
         ax_legend = fig.add_subplot(grid[3, :])
@@ -110,19 +114,21 @@ for show_mean in (True, False):
     handles, labels = tracking_axes[0].get_legend_handles_labels()
     ax_legend.axis('off')
     ax_legend.legend(handles, labels, loc='center', ncols=4, frameon=False,
-                     handlelength=2.2, columnspacing=1.65, fontsize=8.5)
+                     handlelength=1.8, columnspacing=1.0, fontsize=14)
 
     ax_calibration.plot(calibration_weights, calibration, color='#0072b2',
-                        marker='o', markersize=4.6, linewidth=1.7)
+                        marker='o', markersize=4.5, linewidth=1.8)
     ax_calibration.set_xscale('log', base=2)
     ax_calibration.set(xticks=tracking_weights, xticklabels=[str(t) for t in tracking_weights],
                        xlim=(min(tracking_weights), max(tracking_weights)),
                        xlabel=r'Tracking weight $\theta$', ylabel='Net revenue (M$)')
     ax_calibration.ticklabel_format(axis='y', style='plain', useOffset=False)
+    ax_calibration.yaxis.set_major_locator(MaxNLocator(nbins=3, integer=True))
+    ax_calibration.minorticks_off()
     ax_calibration.grid(False)
-    ax_calibration.spines['top'].set_visible(False)
-    ax_calibration.spines['right'].set_visible(False)
-    ax_calibration.margins(y=0.12)
+    ax_calibration.tick_params(direction='in', top=True, right=True)
+    y_pad = max(0.08 * (max(calibration) - min(calibration)), 0.05)
+    ax_calibration.set_ylim(min(calibration) - y_pad, max(calibration) + y_pad)
     fig.align_ylabels(tracking_axes[::2] + [ax_calibration])
 
     for ext in ('pdf', 'png'):

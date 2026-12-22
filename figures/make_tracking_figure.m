@@ -59,19 +59,18 @@ FLOOR_C = [0 0 0];                 % displayed floor outline, black dashed
 REF_C   = [ 42 120 214]/255;       % envelope blue
 RAMP = [162 208 124; 108 174 72; 67 133 44; 15 58 11]/255;
 RAMP = interp1(linspace(0,1,size(RAMP,1)),RAMP,linspace(0,1,numel(THETAS)));
-FS   = 11;
+FS   = 16;                        % match the price and hydrograph figures
 
 %% ------------------------------------------------- envelope and reference
 C = dataload(ROOT, YEAR, FLOORPCT, HALFWIN);
 assert(ismember(DISPLAY_FLOOR_PCT,[0.10 0.15 0.20]), ...
     'DISPLAY_FLOOR_PCT must be 0.10, 0.15 or 0.20.');
 plotFloor = C.qLow;
-floorLabel = sprintf('P%.0f floor',100*DISPLAY_FLOOR_PCT);
+floorLabel = sprintf('P10 Floor');
 floorSuffix = '';
 if DISPLAY_FLOOR_PCT ~= FLOORPCT
     displayCase = dataload(ROOT,YEAR,DISPLAY_FLOOR_PCT,HALFWIN);
     plotFloor = displayCase.qLow;
-    floorLabel = [floorLabel ' (comparison)'];
     floorSuffix = sprintf('_floor_p%.0f_comparison',100*DISPLAY_FLOOR_PCT);
 end
 if COMBINE_CALIBRATION
@@ -171,7 +170,7 @@ for panel = 1:numel(units)
             'MarkerSize',5,'MarkerFaceColor',RAMP(k,:),'MarkerEdgeColor',RAMP(k,:), ...
             'DisplayName',sprintf('\\theta = %d',THETAS(k)));
     end
-    xticks(ax,x); xticklabels(ax,MON); xtickangle(ax,-30); xlim(ax,[1 12]); ylim(ax,yl);
+    xticks(ax,x); xticklabels(ax,MON); xtickangle(ax,-45); xlim(ax,[1 12]); ylim(ax,yl);
     ax.FontSize = FS; ax.FontName = 'Times New Roman';
     ax.LineWidth = 0.7; ax.XColor = [0.25 0.25 0.25]; ax.YColor = [0.25 0.25 0.25];
     ax.GridColor = [0.86 0.85 0.85]; ax.GridAlpha = 1; ax.Box = 'on';
@@ -244,13 +243,13 @@ function makeCombinedFigures(root,figDir,C,plotFloor,floorLabel,floorSuffix, ...
     damNames = {'McNary','John Day','The Dalles','Bonneville'};
     for showMean = [true false]
         if showMean
-            f = figure('Units','inches','Position',[1 1 7.4 4.6],'Color','w');
+            f = figure('Units','inches','Position',[1 1 7.4 5.0],'Color','w');
             tl = tiledlayout(f,3,1,'TileSpacing','compact','Padding','compact');
             panels = 1;
             outputName = 'fig_tracking_calibration_mean_e050';
             bottomSpan = [1 1];
         else
-            f = figure('Units','inches','Position',[1 1 7.4 6.6],'Color','w');
+            f = figure('Units','inches','Position',[1 1 7.4 7.3],'Color','w');
             tl = tiledlayout(f,6,2,'TileSpacing','compact','Padding','compact');
             panels = 1:4;
             outputName = 'fig_tracking_calibration_all_dams_e050';
@@ -282,27 +281,40 @@ function makeCombinedFigures(root,figDir,C,plotFloor,floorLabel,floorSuffix, ...
             plot(ax,x,lo,'--','Color',floorColor,'LineWidth',1.1,'DisplayName',floorLabel);
             plot(ax,x,rf,'-','Color',refColor,'LineWidth',1.8,'DisplayName','Reference');
             for k = 1:numel(thetas)
-                plot(ax,x,curves{k},'-o','Color',ramp(k,:),'LineWidth',1.3, ...
-                    'MarkerSize',3.7,'MarkerFaceColor',ramp(k,:), ...
+                plot(ax,x,curves{k},'-o','Color',ramp(k,:),'LineWidth',1.8, ...
+                    'MarkerSize',4.5,'MarkerFaceColor',ramp(k,:), ...
                     'DisplayName',sprintf('\\theta = %d',thetas(k)));
             end
             xticks(ax,x); xticklabels(ax,months); xlim(ax,[1 12]); ylim(ax,yl);
             ax.FontName = 'Times New Roman'; ax.FontSize = fs-1;
             ax.Box = 'on'; ax.LineWidth = 0.7;
-            if ~showMean, xtickangle(ax,-30); end
+            ax.XColor = [0.25 0.25 0.25]; ax.YColor = [0.25 0.25 0.25];
+            xtickangle(ax,-45);
+            if ~showMean, ax.XAxis.FontSize = fs-2; end
         end
 
         ax = nexttile(tl,bottomSpan);
         plot(ax,calibrationTheta,calibration,'-o','Color',refColor, ...
-            'LineWidth',1.6,'MarkerSize',4.5,'MarkerFaceColor',refColor);
+            'LineWidth',2.4,'MarkerSize',4.5,'MarkerFaceColor',refColor);
         ax.XScale = 'log';
         xticks(ax,thetas); xticklabels(ax,string(thetas));
         xlim(ax,[min(thetas) max(thetas)]);
-        xlabel(ax,'Tracking weight \theta'); ylabel(ax,'Net revenue (M$)');
-        ytickformat(ax,'%.1f'); grid(ax,'off'); ax.Box = 'off';
+        yPad = max(0.08*(max(calibration)-min(calibration)),0.05);
+        ylim(ax,[min(calibration)-yPad max(calibration)+1.35*yPad]);
+        xlabel(ax,'Tracking Weight \theta'); ylabel(ax,'Net Revenue (M$)');
+        if max(calibration)-min(calibration)>=4
+            yticks(ax,2*ceil(min(calibration)/2):2:2*floor(max(calibration)/2));
+            ytickformat(ax,'%.0f');
+        else
+            ytickformat(ax,'%.1f');
+        end
+        ax.XMinorTick = 'off'; ax.YMinorTick = 'off';
+        grid(ax,'off'); ax.Box = 'on';
         ax.FontName = 'Times New Roman'; ax.FontSize = fs-1;
+        ax.LineWidth = 0.7; ax.XColor = [0.25 0.25 0.25]; ax.YColor = [0.25 0.25 0.25];
 
-        lgd = legend(firstAx,'Box','off','NumColumns',4);
+        lgd = legend(firstAx,'Box','off','NumColumns',4, ...
+            'FontName','Times New Roman','FontSize',fs-2);
         lgd.Layout.Tile = 'south';
         exportgraphics(f,fullfile(figDir,[outputName '.pdf']),'ContentType','vector');
         exportgraphics(f,fullfile(figDir,[outputName '.png']),'Resolution',400);

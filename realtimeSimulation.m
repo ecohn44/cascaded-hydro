@@ -76,8 +76,8 @@ clear D
 %% 2. Simulation state and diagnostic series
 V=zeros(T,n); U=zeros(T,n); Spill=zeros(T,n); Power=zeros(T,n);
 Head=zeros(T,n); Qhist=nan(T,n); LocalReal=zeros(T,n); McGap=zeros(T,n);
-% Total-inflow diagnostics (recording only; Reviewer 2.1c). Raw is before the
-% storage projection below, Real is what the reservoir actually receives.
+% Total-inflow diagnostics (Reviewer 2.1c). Raw is the uncorrected draw;
+% Real is what the reservoir actually receives.
 TotalRaw=zeros(T,n); TotalReal=zeros(T,n); RoutedReal=zeros(T,n);
 MinReleaseShortfall=zeros(T,n); EmergencyUsed=false(T,1);
 EmergencyForecastWater=zeros(T,1); EmergencyForecastRelease=zeros(T,1);
@@ -95,6 +95,9 @@ for i=1:n
     uprev(i)=min(max(C.outObs(1,i),p.umin),p.umax);
 end
 Qprev=C.outObs(1,:); localPrev=C.local(1,:); cumDev=zeros(1,n);
+% Separate the generator's state from the observed local-inflow forecast
+% state when the nonnegative-total-inflow correction is enabled.
+generatorLocalPrev=localPrev;
 % Previous rolling plan of outflow (release+spill, flow units, the same
 % quantity as the implemented du used for known ramps), used only to predict
 % upstream ramps inside the look-ahead. No plan exists before hour 1.
@@ -647,20 +650,33 @@ for t=1:T
                 0.2*sigDIUdata(i));
         end
         e=cfg.WorldKappa*sigmaWorld*C.zseq(t,i);
-        rawLocal=C.ar(i,1)+C.ar(i,2)*localPrev(i)+e-cumDev(i)/168;
+        rawLocal=C.ar(i,1)+C.ar(i,2)*generatorLocalPrev(i)+e-cumDev(i)/168;
         lastResid2(i)=e^2;   % seed for the ARCH term at the next solve
-        minimumFeasibleLocal=-routed-Vprev(i)/KAF;
-        localReal=max(rawLocal,minimumFeasibleLocal);
-        projectionKaf=(localReal-rawLocal)*KAF;
+        TotalRaw(t,i)=rawLocal+routed;
+        if cfg.ClampTotalInflow
+            % Clamp total inflow for the mass balance and observed forecast.
+            % Keep the raw local draw in the generator and its volume anchor,
+            % following the raw-state clamp tested during the inflow audit.
+            TotalReal(t,i)=max(TotalRaw(t,i),0);
+            localReal=max(rawLocal,-routed);
+            generatorLocalPrev(i)=rawLocal;
+            projectionKaf=(TotalReal(t,i)-TotalRaw(t,i))*KAF;
+            projectionOccurred=TotalRaw(t,i)<0;
+        else
+            minimumFeasibleLocal=-routed-Vprev(i)/KAF;
+            localReal=max(rawLocal,minimumFeasibleLocal);
+            TotalReal(t,i)=localReal+routed;
+            generatorLocalPrev(i)=localReal;
+            projectionKaf=(localReal-rawLocal)*KAF;
+            projectionOccurred=projectionKaf>1e-8;
+        end
         projectedInflowKaf=projectedInflowKaf+projectionKaf;
-        projectedInflowHours=projectedInflowHours+(projectionKaf>1e-8);
-        cumDev(i)=cumDev(i)+localReal-C.local(t,i);
+        projectedInflowHours=projectedInflowHours+projectionOccurred;
+        cumDev(i)=cumDev(i)+generatorLocalPrev(i)-C.local(t,i);
         LocalReal(t,i)=localReal;
         RoutedReal(t,i)=routed;
-        TotalRaw(t,i)=rawLocal+routed;     % total inflow before the projection
-        TotalReal(t,i)=localReal+routed;   % total inflow after the projection
 
-        Vi=Vprev(i)+(localReal+routed)*KAF-uImpl(i)-sImpl(i);
+        Vi=Vprev(i)+TotalReal(t,i)*KAF-uImpl(i)-sImpl(i);
         p=C.sys(i);
         uFloor=max(p.umin,uprev(i)-abs(p.rr_dn))*KAF;   % rr_dn is stored NEGATIVE;
         % without abs() this floor lands ABOVE the current release and the
@@ -777,6 +793,7 @@ s=struct('year',C.year,'scenario_id',scenarioID, ...
     'emergency_curtail_MWh',emergencyCurtailMWh, ...
     'inflow_projection_kaf',projectedInflowKaf, ...
     'inflow_projection_project_hours',projectedInflowHours, ...
+    'clamp_total_inflow',cfg.ClampTotalInflow, ...
     'solve_time_mean_s',mean(SolveSeconds), ...
     'solve_time_median_s',median(SolveSeconds), ...
     'solve_time_p95_s',solveP95, ...

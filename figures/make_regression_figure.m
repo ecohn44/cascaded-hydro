@@ -134,11 +134,11 @@ MDL(4) = struct('name','bon','upstream','tda','tau',4, ...
 DIU_C = [  0 114 178]/255;    % colourblind-safe pair
 DDU_C = [213  94   0]/255;
 INK   = [ 26  26  26]/255;
-FS_A  = 16;                   % panel (a): bigger for paper readability (cap 16-18)
-FS_B  = 14;                   % panel (b): a little bigger than the shared FS
-FS_C  = 14;                   % panel (c): bigger fonts, per request
-FS_D  = 14;                   % panel (d): bigger axis/legend labels
-FS_5  = 14;                   % fig. 5: bigger fonts again, per request
+FS_A  = 18;                   % panel (a): bigger for paper readability (cap 16-18)
+FS_B  = 16;                   % panel (b): a little bigger than the shared FS
+FS_C  = 16;                   % panel (c): bigger fonts, per request
+FS_D  = 16;                   % panel (d): bigger axis/legend labels
+FS_5  = 16;                   % fig. 5: bigger fonts again, per request
 FIGW  = 7.16;                 % inches, IEEE double-column figure width
 
 % Panel (c)'s release-color gradient: the 45-85% slice of matplotlib's
@@ -301,13 +301,14 @@ fprintf('R2 by dam: mcn %.3f  jda %.3f  tda %.3f  bon %.3f\n', ...
         RES(1).R2, RES(2).R2, RES(3).R2, RES(4).R2);
 
 %% ============================================================ (a) FIGURE
-f = figure('Units','inches','Position',[1 1 FIGW 2.3],'Color','w');
+f = figure('Units','inches','Position',[1 1 FIGW 2.6],'Color','w');
 ax = axes(f); hold(ax,'on'); grid(ax,'off');
 fill(ax, [1:365, 365:-1:1], [p10; flipud(p90)], DIU_C, ...
      'FaceAlpha',0.22, 'EdgeColor','none', 'DisplayName','10-90%');
 plot(ax, 1:365, p50, 'Color', INK, 'LineWidth', 1.8, 'DisplayName','Mean');
-xlim(ax,[1 365]); xticks(ax,[1 60 121 182 244 305]);
-xticklabels(ax,{'Jan','Mar','May','Jul','Sep','Nov'});
+xlim(ax,[1 365]); xticks(ax,[1 32 60 91 121 152 182 213 244 274 305 335]);
+xticklabels(ax,{'Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'});
+xtickangle(ax,-45);
 ylabel(ax,'Inflow (m^3/s)');
 box(ax, 'on');   
 legend(ax,'Location','northwest','Box','off','FontSize',FS_A);

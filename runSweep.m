@@ -48,6 +48,7 @@ addParameter(p,'PriceNoiseRho',0.80); % hour-to-hour persistence of that departu
 addParameter(p,'PriceNoiseSeed',[]);  % optional seed override (default: scenario seed)
 addParameter(p,'ChanceMode','on');    % 'on' or 'off' (deterministic MPC benchmark)
 addParameter(p,'WorldKappa',1);       % severity of the REALIZED world (1 = fitted DDU)
+addParameter(p,'ClampTotalInflow',false); % opt-in raw-state nonnegative total-inflow check
 addParameter(p,'PolicyKappa',1);      % scale of the sigma the OPTIMIZER assumes (1 = fitted)
 addParameter(p,'FloorPct',0.20);      % lower-envelope percentile (0.20 = P20)
 addParameter(p,'PowerModel','fixed');   % 'fixed' or 'mccormick'

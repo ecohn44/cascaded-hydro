@@ -46,6 +46,7 @@ n = numel(C.units); H = cfg.Horizon; NV = 10; NR = 10;
 % exactly as in the paper, eq. (2)). The chance constraint, Sigma, SSH and
 % all diagnostics are identical for both power models.
 if ~isfield(cfg,'PowerModel'), cfg.PowerModel='fixed'; end
+if ~isfield(cfg,'ClampTotalInflow'), cfg.ClampTotalInflow=false; end
 mcc=strcmpi(cfg.PowerModel,'mccormick');
 if mcc, NV=11; NR=14; end
 T = min([cfg.MaxHours, size(C.ref,1), size(C.zseq,1)]);
