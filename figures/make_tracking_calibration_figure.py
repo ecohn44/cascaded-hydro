@@ -1,6 +1,5 @@
 """Compact tracking and calibration panels at epsilon=0.05, three scenarios."""
 
-import csv
 from pathlib import Path
 from statistics import mean
 
@@ -41,27 +40,21 @@ def monthly_mean(storage):
 floor = monthly_mean(trajectory['qLow'])
 reference = monthly_mean(trajectory['ref'])
 storage = []
+calibration = []
 for theta in tracking_weights:
     trajectories = []
+    revenue = []
     for scenario in scenarios:
         job = tracking_job(theta, scenario)
         assert np.array_equal(job['traj']['qLow'], trajectory['qLow'])
         assert np.array_equal(job['traj']['ref'], trajectory['ref'])
         trajectories.append(job['small']['V'])
+        summary = job['summary']
+        assert summary['hours'] == 8760
+        # Table IV values implemented generation at the scheduled BPA tariff.
+        revenue.append(float(summary['revenue_sched_usd']) / 1e6)
     storage.append(monthly_mean(np.mean(trajectories, axis=0)))
-
-calibration = []
-for theta in calibration_weights:
-    tag = f'BPA_TH7_P20_TH{theta:07d}'
-    with (RUNS / tag / f'summary_{tag}.csv').open() as f:
-        rows = [row for row in csv.DictReader(f)
-                if row['policy'] == 'DDU' and row['method'] == 'BON'
-                and abs(float(row['eps']) - 0.05) < 1e-10 and int(row['scen']) in scenarios]
-    assert sorted(int(row['scen']) for row in rows) == scenarios, tag
-    assert all(int(row['hours']) == 8760 for row in rows), tag
-    calibration.append(mean((float(row['revenue_sched_usd'])
-                             - float(row['curtail_MWh']) * float(row['price_mean'])) / 1e6
-                            for row in rows))
+    calibration.append(mean(revenue))
 
 plt.rcParams.update({'font.family': 'serif', 'font.size': 9,
                      'axes.linewidth': 0.75, 'axes.labelsize': 9})
@@ -114,7 +107,6 @@ for show_mean in (True, False):
         ax_legend = fig.add_subplot(grid[3, :])
         output = 'fig_tracking_calibration_all_dams_e050'
 
-    fig.suptitle(r'DDU, $\epsilon=0.05$, three paired scenarios', fontsize=11)
     handles, labels = tracking_axes[0].get_legend_handles_labels()
     ax_legend.axis('off')
     ax_legend.legend(handles, labels, loc='center', ncols=4, frameon=False,
@@ -125,7 +117,7 @@ for show_mean in (True, False):
     ax_calibration.set_xscale('log', base=2)
     ax_calibration.set(xticks=tracking_weights, xticklabels=[str(t) for t in tracking_weights],
                        xlim=(min(tracking_weights), max(tracking_weights)),
-                       xlabel=r'Tracking weight $\theta$', ylabel='Revenue − penalty\n($M)')
+                       xlabel=r'Tracking weight $\theta$', ylabel='Net revenue (M$)')
     ax_calibration.ticklabel_format(axis='y', style='plain', useOffset=False)
     ax_calibration.grid(False)
     ax_calibration.spines['top'].set_visible(False)

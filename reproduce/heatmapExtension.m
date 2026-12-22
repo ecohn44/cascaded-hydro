@@ -1,5 +1,5 @@
-% Extend manuscript Fig. 7 with theta=1600 using the original SSH grid.
-% The existing BON tracking jobs at this theta can remain in the same tag.
+% Extend manuscript Fig. 7 with theta=1600 and 3200 using the original SSH grid.
+% The existing BON tracking jobs at these weights can remain in the same tags.
 
 clear; clc;
 root = fileparts(fileparts(mfilename('fullpath')));
@@ -10,8 +10,6 @@ saved = load(fullfile(root,'results','runs','BPA_HL2_TH0000400', ...
 cfg = saved.cfg;
 assert(strcmp(cfg.SigmaModel,'archx'), 'Expected the original ARCH-X run.');
 cfg.BankFile = fullfile(root,'data','scenario_bank_WY2024_N10_seed20260920_T8760.mat');
-cfg.Theta = 1600;
-cfg.Tag = 'BPA_HL2_TH0001600';
 cfg.Methods = {'SSH'};
 cfg.Workers = 7;
 cfg.PlanOnly = false;
@@ -23,9 +21,13 @@ if ~isempty(pool) && pool.NumWorkers ~= cfg.Workers
     delete(pool);
 end
 
-args = reshape([fieldnames(cfg),struct2cell(cfg)].',1,[]);
-T = runSweep(args{:});
-ssh = T(T.method == "SSH",:);
 expected = 2*numel(cfg.Scenarios)*numel(cfg.Epsilon);
-assert(height(ssh)==expected && all(ssh.hours==cfg.MaxHours), ...
-    'Incomplete SSH grid. Check failed jobs and rerun the script to resume.');
+for theta = [1600 3200]
+    cfg.Theta = theta;
+    cfg.Tag = sprintf('BPA_HL2_TH%07d',theta);
+    args = reshape([fieldnames(cfg),struct2cell(cfg)].',1,[]);
+    T = runSweep(args{:});
+    ssh = T(T.method == "SSH",:);
+    assert(height(ssh)==expected && all(ssh.hours==cfg.MaxHours), ...
+        'Incomplete theta=%d SSH grid. Check failed jobs and rerun to resume.',theta);
+end

@@ -22,7 +22,7 @@ IVI_COLOR = '#b85c00'
 
 generation = []
 ivi = []
-revenue_after_penalty = []
+revenue = []
 for theta in THETAS:
     tag = f'BPA_HL2_TH{theta:07d}'
     with (ROOT / 'results' / 'runs' / tag / f'summary_{tag}.csv').open() as f:
@@ -33,9 +33,8 @@ for theta in THETAS:
     assert len(rows) == 1 and int(rows[0]['hours']) == 8760, f'Incomplete run: {tag}'
     generation.append(float(rows[0]['energy_MWh']) / 1000)
     ivi.append(float(rows[0]['lower_ivi_kaf']) * 1.23348)
-    # Table IV values curtailment at the scheduled mean tariff.
-    penalty = float(rows[0]['curtail_MWh']) * float(rows[0]['price_mean'])
-    revenue_after_penalty.append((float(rows[0]['revenue_sched_usd']) - penalty) / 1e6)
+    # Table IV reports implemented generation at the scheduled BPA tariff.
+    revenue.append(float(rows[0]['revenue_sched_usd']) / 1e6)
 
 plt.rcParams.update({'font.family': 'serif', 'font.size': 11})
 fig, ax_gen = plt.subplots(figsize=(7.0, 3.8), layout='constrained')
@@ -101,13 +100,13 @@ ax.text(0.98, 0.03, 'Higher generation, lower IVI', transform=ax.transAxes,
 for ext in ('pdf', 'png'):
     fig_tradeoff.savefig(OUT / f'fig_theta_tradeoff_pareto_base.{ext}', dpi=300)
 
-# Compare realized revenue less the Table IV curtailment penalty.
+# Compare revenue from implemented generation at the scheduled tariff.
 fig_revenue, ax = plt.subplots(figsize=(6.5, 3.6), layout='constrained')
-ax.plot(THETAS, revenue_after_penalty, color=GEN_COLOR, marker='o', linewidth=2)
+ax.plot(THETAS, revenue, color=GEN_COLOR, marker='o', linewidth=2)
 ax.set_xscale('log', base=2)
 ax.set_xticks(THETAS, labels=[f'{theta:,}' for theta in THETAS])
 ax.set_xlabel(r'Tracking weight $\theta$')
-ax.set_ylabel('Revenue − curtailment penalty ($M)')
+ax.set_ylabel('Net revenue (M$)')
 ax.set_title(r'DDU, scenario 1, BON, $\epsilon=0.01$')
 ax.ticklabel_format(axis='y', style='plain', useOffset=False)
 ax.spines['top'].set_visible(False)
@@ -135,9 +134,7 @@ def grid_rows(prefix, weights, method, scenarios):
 
 
 def net_revenue_means(prefix, weights, method, scenarios):
-    return [mean((float(row['revenue_sched_usd'])
-                  - float(row['curtail_MWh']) * float(row['price_mean'])) / 1e6
-                 for row in rows)
+    return [mean(float(row['revenue_sched_usd']) / 1e6 for row in rows)
             for rows in grid_rows(prefix, weights, method, scenarios)]
 
 
@@ -153,7 +150,7 @@ for prefix, weights, method, scenarios, color, marker in [
             label=f'{method}, {len(scenarios)} scenarios')
 ax.set_xticks(sorted(set(headline_weights + calibration_weights)))
 ax.set_xlabel(r'Tracking weight $\theta$')
-ax.set_ylabel('Revenue − curtailment penalty ($M)')
+ax.set_ylabel('Net revenue (M$)')
 ax.set_title(r'DDU, $\epsilon=0.05$, paired scenarios')
 ax.ticklabel_format(axis='y', style='plain', useOffset=False)
 ax.spines['top'].set_visible(False)
@@ -171,7 +168,7 @@ ax.plot(headline_weights, ssh_values, color=GEN_COLOR, marker='o', linewidth=2)
 ax.set_xscale('log', base=2)
 ax.set_xticks(headline_weights, labels=[str(theta) for theta in headline_weights])
 ax.set_xlabel(r'Tracking weight $\theta$')
-ax.set_ylabel('Revenue − curtailment penalty ($M)')
+ax.set_ylabel('Net revenue (M$)')
 ax.set_title(r'DDU, SSH, $\epsilon=0.05$, four scenarios')
 ax.ticklabel_format(axis='y', style='plain', useOffset=False)
 ax.spines['top'].set_visible(False)
@@ -191,7 +188,7 @@ fig_bon, ax = plt.subplots(figsize=(6.5, 3.6), layout='constrained')
 ax.plot(bon_weights, bon_values, color=GEN_COLOR, marker='o', linewidth=2)
 ax.set_xticks(bon_weights)
 ax.set_xlabel(r'Tracking weight $\theta$')
-ax.set_ylabel('Revenue − curtailment penalty ($M)')
+ax.set_ylabel('Net revenue (M$)')
 ax.set_title(r'DDU, $\epsilon=0.05$, four scenarios')
 ax.ticklabel_format(axis='y', style='plain', useOffset=False)
 ax.spines['top'].set_visible(False)

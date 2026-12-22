@@ -29,9 +29,9 @@ ROOT = fileparts(here);
 FIGD = fullfile(ROOT,'figures_out');
 if ~isfolder(FIGD), mkdir(FIGD); end
 
-INCLUDE_1600 = true;                            % false: original manuscript grid
+INCLUDE_EXTENDED = true;                        % false: original manuscript grid
 THETAS  = [800 400 200 100];                     % largest at top
-if INCLUDE_1600, THETAS = [1600 THETAS]; end
+if INCLUDE_EXTENDED, THETAS = [3200 1600 THETAS]; end
 EPSVALS = [0.25 0.20 0.15 0.10 0.05 0.01];       % confidence 75% -> 99%
 METHOD  = "SSH";
 FS      = 14;
@@ -73,10 +73,10 @@ for r = 1:nR
         [~, iDDU, iDIU] = intersect(ddu.scen, diu.scen);
         ddu = ddu(iDDU,:);  diu = diu(iDIU,:);
         cellN(r,c) = height(ddu);
-        if THETAS(r)==1600
+        if THETAS(r)>800
             assert(cellN(r,c)==4 && all(ddu.hours==8760) && all(diu.hours==8760) ...
                 && isequal(ddu.scen(:),(1:4)'), ...
-                'Incomplete theta=1600 SSH cell at epsilon=%.2f. Run heatmapExtension first.',EPSVALS(c));
+                'Incomplete theta=%d SSH cell at epsilon=%.2f. Run heatmapExtension first.',THETAS(r),EPSVALS(c));
         end
         if isempty(ddu), continue; end
 
@@ -105,7 +105,7 @@ cmap = 1 - g.*(1 - BLUE);
 panels = {genChange, iviChange};
 pname  = {'Generation gain (GWh)', 'Violation reduction (-%)'};
 pfile  = {'ddu_heatmap_generation', 'ddu_heatmap_violation'};
-if INCLUDE_1600, pfile = strcat(pfile,'_extended'); end
+if INCLUDE_EXTENDED, pfile = strcat(pfile,'_extended'); end
 pfmt   = {'%.3f', '%.1f'};
 
 for p = 1:2

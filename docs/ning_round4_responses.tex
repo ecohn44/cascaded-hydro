@@ -1,0 +1,307 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage[hidelinks]{hyperref}
+
+\begin{document}
+\begin{center}
+    {\Large Round 4 Follow-up Questions}
+\end{center}
+
+\section*{1. Inflow uncertainty over the look-ahead horizon}
+
+\textbf{Question.} For look-ahead hours $t' > t$, does the code use the mean
+and variance of the inflow accumulated from $t$ to $t'$ in the chance
+constraint (both SSH and BON), or only the single-hour values at $t'$?
+
+\medskip
+\textbf{Response.} Both SSH and BON account for accumulated inflow.
+The mean is accumulated through the recursive reservoir mass balance.
+For the uncertainty, let $k=t'-t+1$. The code computes the storage
+standard deviation as
+\begin{equation}
+    \sigma^v_{i,t'} = \frac{\Delta}{\sqrt{k}}
+    \sum_{\ell=t}^{t'} \sigma_{i,\ell},
+\end{equation}
+where $\Delta=3600\,\mathrm{s}$ and $\sigma_{i,\ell}$ is the hourly
+forecast-error standard deviation. Let $D_\ell$ be the diagonal matrix of
+hourly standard deviations and $R$ the correlation matrix. The storage
+covariance used by SSH is
+\begin{equation}
+    \Sigma^v_{t'} = \frac{\Delta^2}{k}
+    \left(\sum_{\ell=t}^{t'}D_\ell\right)
+    R
+    \left(\sum_{\ell=t}^{t'}D_\ell\right).
+\end{equation}
+BON uses the same storage standard deviations to compute its safety margins.
+This covariance equals $\Delta^2\sum_{\ell=t}^{t'}\Sigma_\ell$ when the
+hourly covariance is constant, as under DIU. Under DDU it is an
+approximation when the hourly standard deviations vary. Forecast errors
+are not propagated through the AR(1) mean coefficient.
+
+\medskip
+\noindent\textit{Code reference:} Manuscript-results commit
+\texttt{38561c8}. The relevant calculation is identical on \texttt{main}.\\
+\href{https://github.com/ecohn44/cascaded-hydro/blob/38561c8/realtimeDispatch.m\#L196-L235}{\texttt{realtimeDispatch.m}},
+\href{https://github.com/ecohn44/cascaded-hydro/blob/38561c8/functions/sshProbability.m\#L5-L11}{\texttt{sshProbability.m}}.
+
+\section*{2. SSH gradient}
+
+\textbf{Question.} Is the SSH gradient computed with the analytical
+formulas you sent, or by finite differences? The older code I have uses
+finite differences, while the paper says analytical.
+
+\medskip
+\textbf{Response.} The SSH code used for the manuscript results computes
+the analytical gradient, consistent with Eq.~(10). It evaluates the
+gradient in terms of the nominal reservoir storage $\bar v_{i,t'}$.
+
+In the case study, $R=I$ and the chance constraint is lower-sided.
+Let $a_i=(V_{i,t'}^{\min}-\bar v_{i,t'})/\sigma^v_{i,t'}$, where $V_{i,t'}^{\min}$
+is the seasonal storage floor. The joint probability and its derivative are
+\begin{align}
+    \phi_{t'} &= \prod_{j=1}^{n} [1-\Phi(a_j)],\\
+    \frac{\partial \phi_{t'}}{\partial \bar v_{i,t'}}
+    &= \frac{\varphi(a_i)}{\sigma^v_{i,t'}}
+    \prod_{j\ne i}[1-\Phi(a_j)],
+\end{align}
+where $\Phi$ and $\varphi$ are the standard normal CDF and density,
+respectively.
+
+\medskip
+\noindent\textbf{Correlated case ($R\ne I$).}
+Let $Z\sim\mathcal{N}(0,R)$ denote the standardized storage errors.
+For the lower-sided chance constraint, the analytical derivative becomes
+\begin{equation}
+    \frac{\partial\phi_{t'}}{\partial\bar v_{i,t'}}
+    = \frac{\varphi(a_i)}{\sigma^v_{i,t'}}
+    P(Z_{-i}\ge a_{-i}\mid Z_i=a_i).
+\end{equation}
+Writing $r_i=R_{-i,i}$, the conditional distribution is
+\begin{equation}
+    Z_{-i}\mid Z_i=a_i
+    \sim\mathcal{N}(r_i a_i,\; R_{-i,-i}-r_i r_i^\top).
+\end{equation}
+The MATLAB code already supports this case. Setting \texttt{C.Rcorr}
+to $R$ selects the correlated probability evaluator. The function
+\texttt{sshProbability.m} uses Genz's separation-of-variables method
+with a fixed quasi-Monte Carlo lattice to evaluate the $n$-dimensional
+joint probability and the $(n-1)$-dimensional conditional probabilities.
+These probabilities are inserted into the analytical gradient formula
+above. Genz's method is used for numerical integration, and no finite
+differences are required. With covariance fixed within each rolling
+solve, the SSH algorithm and its supporting hyperplanes are unchanged.
+
+\medskip
+\noindent\textit{Code reference:}
+\href{https://github.com/ecohn44/cascaded-hydro/blob/38561c8/functions/sshProbability.m\#L65-L98}{\texttt{sshProbability.m}},
+\href{https://github.com/ecohn44/cascaded-hydro/blob/38561c8/functions/sshProbabilityCache.m\#L40-L63}{\texttt{sshProbabilityCache.m}},
+\href{https://github.com/ecohn44/cascaded-hydro/blob/38561c8/applySSHNative.m\#L135-L150}{\texttt{applySSHNative.m}}.
+
+\section*{3. Decision-dependence scaling in Fig.~10}
+
+\textbf{Question.} In the $\kappa$ sweep (Fig.~10), does $\kappa$ scale
+both the release and ramp coefficients?
+
+\medskip
+\textbf{Response.} Yes. The optimizer scales both $\gamma^{\mathrm{rel}}_i$
+and $\gamma^{\mathrm{ramp}}_i$ by $\kappa$. The intercept is adjusted as
+\begin{equation}
+    \gamma_{0,i}(\kappa)=\max\left\{10^{-6},\,
+    \gamma_{0,i}+(1-\kappa)
+    (\gamma^{\mathrm{rel}}_i\bar U_i+
+    \gamma^{\mathrm{ramp}}_i\bar r_i)\right\},
+\end{equation}
+where $\bar U_i$ and $\bar r_i$ are the historical mean normalized upstream
+release and ramp. This preserves the variance at the mean operating point
+when the intercept floor is inactive. Using the original WY2024 inputs,
+the floor is active at $\kappa=1.25$ and $1.50$ for The Dalles and at
+$\kappa=1.50$ for Bonneville. The realized uncertainty model uses the
+original fitted coefficients and the same standardized shock paths
+throughout the sweep.
+
+\medskip
+\noindent\textit{Code reference:}
+\href{https://github.com/ecohn44/cascaded-hydro/blob/38561c8/dispatchSetup.m\#L181-L191}{\texttt{dispatchSetup.m}},
+\href{https://github.com/ecohn44/cascaded-hydro/blob/38561c8/forecastError.m\#L35-L40}{\texttt{forecastError.m}},
+\href{https://github.com/ecohn44/cascaded-hydro/blob/38561c8/realtimeSimulation.m\#L634-L646}{\texttt{realtimeSimulation.m}}.
+
+\section*{4. Routing lags}
+
+\textbf{Question.} The paper lists travel times of 10/3/4 h, but the
+simulation uses 1/0/2 h. Why were the shorter lags used? We'd like to add
+one sentence on this.
+
+\medskip
+\textbf{Response.} The simulation uses the effective routing lags from
+Ning's original decomposed inflow model. These lags were estimated by
+maximizing the cross-correlation between historical upstream and downstream
+total releases $U$ over 0--12 hours:
+\begin{equation}
+    \tau_i^{\mathrm{route}} = \arg\max_{h\in\{0,\ldots,12\}}
+    \operatorname{corr}(U_{i-1,t-h},U_{i,t}).
+\end{equation}
+This yields 1, 0 and 2 hours for John Day, The Dalles and Bonneville,
+respectively. The empirical mean-model travel times were estimated from
+upstream releases and downstream inflows within an assumed river-speed
+range of 5--20 mph. The original notebook reports 10/2/4 h.
+
+\medskip
+\noindent\textit{Code reference:} Ning's original handoff,
+\texttt{code/build\_dataset.py}, lines 129--141 and 315--318. The fitted
+lags are recorded in \texttt{data/1-processed/build\_report.json}.
+The MATLAB simulation uses these same routing lags in
+\href{https://github.com/ecohn44/cascaded-hydro/blob/38561c8/dataload.m\#L64-L68}{\texttt{dataload.m}}.
+
+\medskip
+\noindent\textbf{Follow-up questions.}
+\begin{enumerate}
+    \item Eq.~(3) defines $\tau$ as the lag that maximizes the cross-correlation.
+    Where does 10/3/4 in Table II come from?
+    \item Were $\alpha_0$, $\alpha_1$, $\beta_1$ and $R^2$ in Table II fitted
+    with 10/3/4 or 1/0/2? Which coefficients do the optimizer and simulation use?
+    \item Do the ARCH-X release and ramp terms in Table III use the same
+    1/0/2-hour lags?
+\end{enumerate}
+
+\noindent\textbf{Response.}
+The original empirical fitting notebook (\texttt{inflow-models.ipynb},
+cell 52) reports 10/2/4 h. The 3 h shown for The Dalles in Table II
+is a reporting error. The earlier 12/4/2 h figure was also incorrect
+for these three travel times. The Table II coefficients and $R^2$
+match the original \texttt{fullyear\_paperform} fit, which explicitly uses
+10/2/4 h, as defined in \texttt{fitInflowFullYear.py}.
+
+The optimizer and simulation use the local AR(1) coefficients stored
+in \texttt{inputs.mat}, with explicit routing at 1/0/2 h. In both, the
+ARCH-X release level and ramp are evaluated at these same routing lags.
+The original ARCH-X parameter file is preserved, although the generating
+fitter was not archived. Table III's empirical coverage values come from
+the separate ridge24 residual analysis.
+
+I agree that we can report the implemented model in Table II, specifying
+the AR(1) on local inflow and including the routed upstream release with
+a fixed coefficient of one. Eq.~(3) would then use the cross-correlation
+of total releases and the term effective routing lag. The WY2024 inputs
+give the following matching parameters and one-step historical fit scores.
+
+\begin{center}
+\begin{tabular}{lrrrrr}
+\hline
+Dam & $\alpha_0^{\mathrm{loc}}$ (m$^3$/s) & $\alpha_1^{\mathrm{loc}}$ &
+    $\tau$ (h) & $R^2_{\mathrm{loc}}$ & $R^2_{\mathrm{total}}$ \\
+\hline
+McNary & 50.23 & 0.661 & $12^*$ & 0.302 & 0.899 \\
+John Day & -1.67 & 0.794 & 1 & 0.627 & 0.973 \\
+The Dalles & -25.34 & 0.800 & 0 & 0.634 & 0.958 \\
+Bonneville & 97.88 & 0.749 & 2 & 0.409 & 0.959 \\
+\hline
+\end{tabular}
+\end{center}
+\noindent $^*$McNary uses the exogenous routed inflow boundary from
+Priest Rapids and the Snake River. The 12 h lag refers to Priest Rapids.
+The $R^2$ values were calculated using the stored WY2024 coefficients
+and historical local inflow and routed release data. No dispatch
+simulations need to be rerun for this reporting change.
+
+\medskip
+\noindent\textit{Code reference:}
+\href{https://github.com/ecohn44/cascaded-hydro/blob/38561c8/fitting/fitInflowFullYear.py\#L79-L85}{\texttt{fitInflowFullYear.py}},
+\href{https://github.com/ecohn44/cascaded-hydro/blob/38561c8/results/tables/table_system_parameters.csv}{\texttt{table\_system\_parameters.csv}},
+\href{https://github.com/ecohn44/cascaded-hydro/blob/38561c8/realtimeDispatch.m\#L205-L234}{\texttt{realtimeDispatch.m}}, and
+\href{https://github.com/ecohn44/cascaded-hydro/blob/38561c8/realtimeSimulation.m\#L620-L647}{\texttt{realtimeSimulation.m}}.
+
+\section*{5. SSH schematic (Fig.~3)}
+
+\textbf{Question.} Could you update Fig.~3: $x^s\to x^{\mathrm{sl}}$,
+$\nabla F\to\nabla\phi$, the tolerance $\varepsilon\to\mathrm{tol}_x$
+in panel (c), and flip the gradient arrow in panel (b) so it points
+toward the feasible region?
+
+\medskip
+\textbf{Response.} Ning prepared this figure and maybe he can make these updates directly!
+
+\section*{6. Mean inflow within each SSH solve}
+
+\textbf{Question.} Within one SSH solve, does the mean inflow $\mu$
+respond to the planned upstream releases in the window (as in Eq.~(2)),
+or is it held fixed from the previous schedule like the variance?
+
+\medskip
+\textbf{Response.} Yes, the mean total inflow responds to planned upstream
+releases within the current SSH solve. For a downstream reservoir, the
+simulation uses the decomposed inflow model
+\begin{equation}
+    \mu_{i,t'}=\hat q^{\mathrm{loc}}_{i,t'}
+    +u_{i-1,t'-\tau_i^{\mathrm{route}}}
+    +s_{i-1,t'-\tau_i^{\mathrm{route}}}.
+\end{equation}
+The local inflow forecast $\hat q^{\mathrm{loc}}_{i,t'}$ is computed
+recursively using the local AR(1) model and is held fixed during the solve.
+If the lagged upstream release falls before hour $t$, its implemented
+value is used. Otherwise, the turbine release and spill are decision
+variables in the current LP and enter the downstream mass balance with
+unit coefficients. For McNary, the routed upstream inflow is exogenous.
+
+Thus, each SSH iteration updates the mean total inflow through its
+updated release and spill decisions, while the forecast covariance is
+fixed using the previous rolling-horizon schedule.
+
+After the rolling-horizon solve at hour $t$, only the first-hour decision
+is implemented. The simulator generates realized local inflow using the
+ARCH-X shock and adds the actual routed upstream release, including any
+physical recourse. At hour $t+1$, the new forecast is initialized from
+the realized local inflow, updated storage, implemented release history,
+and latest forecast error. The full look-ahead problem is then re-solved.
+For example, because the John Day to The Dalles routing lag is zero,
+recourse at John Day affects realized inflow at The Dalles in the same hour.
+
+\medskip
+\noindent\textit{Code reference:}
+\href{https://github.com/ecohn44/cascaded-hydro/blob/38561c8/realtimeDispatch.m\#L105-L113}{\texttt{realtimeDispatch.m}} (local AR forecast),
+\href{https://github.com/ecohn44/cascaded-hydro/blob/38561c8/realtimeDispatch.m\#L167-L179}{\texttt{realtimeDispatch.m}} (known routed flow),
+\href{https://github.com/ecohn44/cascaded-hydro/blob/38561c8/dispatchSetup.m\#L315-L325}{\texttt{dispatchSetup.m}} (planned upstream release and spill in the mass balance), and
+\href{https://github.com/ecohn44/cascaded-hydro/blob/38561c8/realtimeSimulation.m\#L585-L715}{\texttt{realtimeSimulation.m}} (realized inflow, recourse and hourly state update).
+
+\section*{7. Tracking penalty and objective units}
+
+\textbf{Question.} In the code, is the tracking penalty
+$\theta|v-v^{\mathrm{ref}}|/(V^{\max}-V^{\min})$ for each reservoir and
+hour, with $\theta=400$ in dollars? Is $V^{\min}$ here the physical
+minimum rather than the P10 floor? Are the revenue and spill terms in
+the same objective in plain dollars, with no other scaling?
+
+\medskip
+\textbf{Response.} Yes. In the original LP, the tracking coefficient is
+\texttt{cfg.Theta/p.R}, where $R_i=V_i^{\max}-V_i^{\min}$ is the physical
+usable storage range, independent of the seasonal storage floor. The
+normalization makes the deviation dimensionless. With $\theta=400$,
+a deviation equal to the full usable range costs \$400 per reservoir
+per dispatch hour, and a 10\% deviation costs \$40.
+
+The economic terms in the objective for each reservoir and hourly interval
+can be written in SI units as
+\begin{equation}
+    \lambda_{t'}p_{i,t'}\Delta_h
+    -\pi^{\mathrm{sp}}s_{i,t'}\Delta
+    -\theta\frac{|v_{i,t'}-v^{\mathrm{ref}}_{i,t'}|}{R_i},
+\end{equation}
+where $\Delta_h=1\,\mathrm{h}$, $\Delta=3600\,\mathrm{s}$,
+$\lambda_{t'}$ is in \$/MWh, and $p_{i,t'}$ is in MW.
+The spill penalty is \$0.50 per thousand acre-feet, equivalent to
+approximately \$0.405 per $10^6\,\mathrm{m}^3$. Since $s_{i,t'}$ is in
+$\mathrm{m}^3/\mathrm{s}$, $\pi^{\mathrm{sp}}$ is expressed in
+\$/\(\mathrm{m}^3\) in this equation. All three terms therefore have units
+of dollars per hourly interval, with no further scaling. The LP also
+penalizes storage-constraint slacks at \$100,000 per thousand acre-feet.
+
+For the manuscript, Eq.~(5a) should include the factor $1/R_i$ in the
+tracking term and define $\theta$ in dollars per full-range deviation per dispatch hour.
+
+\medskip
+\noindent\textit{Code reference:}
+\href{https://github.com/ecohn44/cascaded-hydro/blob/38561c8/realtimeDispatch.m\#L180-L184}{\texttt{realtimeDispatch.m}},
+\href{https://github.com/ecohn44/cascaded-hydro/blob/38561c8/dispatchSetup.m\#L361-L366}{\texttt{dispatchSetup.m}}, and
+\href{https://github.com/ecohn44/cascaded-hydro/blob/38561c8/dataload.m\#L69-L72}{\texttt{dataload.m}}.
+
+\end{document}

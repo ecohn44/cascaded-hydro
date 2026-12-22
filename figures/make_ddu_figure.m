@@ -4,12 +4,13 @@
 %                            bin (test years).
 %   (b) fig1b_raincloud      Rain cloud plot of the forecast error per
 %                            effective-release bin, test years, coloured on
-%                            the scale of (a) (requires R2026a+).
+%                            the scale of (a).
 %   (c) fig2d_ddu_window     Two-week window: DDU and DIU 95% bands vs. the
 %                            realized forecast error.
 %
-%   Reads data/fullyear_ridge24.csv and data/fullyear_params.csv, both
-%   written by fitting/fitInflowFullYear.py. Nothing is refitted here.
+%   RESIDUAL_MODEL selects a saved hourly reconstruction fit or the native
+%   six-hour audit fit. Each view uses its own residuals and ARCH-X parameters.
+%   Nothing is refitted here.
 
 clear; clc; close all;
 
@@ -19,6 +20,8 @@ FIGD = fullfile(ROOT, 'figures_out');
 if ~isfolder(FIGD), mkdir(FIGD); end
 
 DAM  = 'TDA';
+RESIDUAL_MODEL = 'ridge24';       % 'ridge24' | 'paperform' | 'native_6h'
+SHOW_RAINCLOUD = true;            % show the distributions in the same bins
 CMS  = 28.3168;                 % m^3/s per kcfs
 FIGW = 7.16;                    % inches, IEEE double-column width
 FS   = 14;                      % font size
@@ -47,11 +50,25 @@ DDU_LUT = [
     0.657255 0.230865 0.013441;  0.638431 0.222007 0.014179];
 
 %% ------------------------------------------------------------- LOAD DATA
-D   = readtable(fullfile(ROOT, 'data', 'fullyear_ridge24.csv'));
-PAR = readtable(fullfile(ROOT, 'data', 'fullyear_params.csv'));
-p   = PAR(strcmp(PAR.model, 'ridge24') & strcmp(PAR.unit, DAM), :);
+switch RESIDUAL_MODEL
+    case {'ridge24', 'paperform'}
+        D = readtable(fullfile(ROOT, 'data', ['fullyear_' RESIDUAL_MODEL '.csv']));
+        PAR = readtable(fullfile(ROOT, 'data', 'fullyear_params.csv'));
+    case 'native_6h'
+        nativeFile = fullfile(FIGD, 'figure1_native_6h.csv');
+        assert(isfile(nativeFile), 'Generate native residuals with python figures/export_native_residuals.py');
+        D = readtable(nativeFile);
+        PAR = readtable(fullfile(ROOT, 'validation', 'inflow_fit_summary.csv'));
+    otherwise
+        error('Unknown RESIDUAL_MODEL: %s', RESIDUAL_MODEL);
+end
+p = PAR(strcmp(PAR.model, RESIDUAL_MODEL) & strcmp(PAR.unit, DAM), :);
+assert(height(p) == 1, 'Missing or duplicate parameter row for %s / %s', RESIDUAL_MODEL, DAM);
 
-D   = D(~isnan(D.([DAM '_residual'])), :);
+suffix = '';
+if ~strcmp(RESIDUAL_MODEL, 'ridge24'), suffix = ['_' RESIDUAL_MODEL]; end
+
+D = rmmissing(D, 'DataVariables', strcat(DAM, {'_residual','_sigma_archx','_up_release','_up_ramp'}));
 dt  = datetime(D.datetime);
 E   = D.([DAM '_residual'])    * CMS;      % forecast error, m^3/s
 sig = D.([DAM '_sigma_archx']) * CMS;      % ARCH-X std. dev., m^3/s
@@ -85,29 +102,43 @@ xticks(ax, 1:NBIN);  xticklabels(ax, withCommas(round(ctr, -2)));
 xlabel(ax, 'Upstream Release (m^3/s)');
 ylabel(ax, 'Standard Deviation (m^3/s)');
 styleAxes(ax, FS);  ax.XColor = 'k';  ax.YColor = 'k';
-exportFig(f, FIGD, 'fig2f_sigma_release');
+exportFig(f, FIGD, ['fig2f_sigma_release' suffix]);
 
 %% ============================================================ (b) RAINCLOUD
-% Same bins and colours as (a). Each cloud and its rain are drawn from
-% NRAIN random hours in that bin.
-%{
-NRAIN = 250;                               % hours drawn per bin
-rng(20260930);                             % same rain on every run
-
-f  = figure('Units','inches', 'Position',[1 1 FIGW 3.4], 'Color','w');
-ax = axes(f); hold(ax, 'on');
-for b = 1:NBIN
-    x = Et(bin == b);
-    raincloudplot(ax, b*ones(NRAIN,1), x(randperm(numel(x), NRAIN)), Orientation="vertical", ...
-                  FaceColor=colorFor(sd(b)), FaceAlpha=1, ...
-                  MarkerFaceColor=colorFor(sd(b)), MarkerEdgeColor=colorFor(sd(b)));
+% Use all residuals for each density and summary; sample only the rain dots.
+% Draw the elements explicitly so this also works on MATLAB R2025b.
+if SHOW_RAINCLOUD
+    NRAIN = 250;
+    rng(20260930);
+    f = figure('Units','inches', 'Position',[1 1 FIGW 3.4], 'Color','w');
+    ax = axes(f); hold(ax, 'on');
+    yline(ax, 0, 'Color',[0.85 0.85 0.85]);
+    for b = 1:NBIN
+        x = Et(bin == b);
+        col = colorFor(sd(b));
+        n = min(NRAIN, numel(x));
+        rain = x(randperm(numel(x), n));
+        limits = quantile(x, [0.001 0.999]);
+        yy = linspace(min(limits(1), min(rain)), max(limits(2), max(rain)), 200);
+        density = ksdensity(x, yy);
+        halfWidth = 0.36 * density / max(density);
+        fill(ax, [b + zeros(size(yy)), fliplr(b + halfWidth)], ...
+             [yy, fliplr(yy)], col, 'EdgeColor','none', 'FaceAlpha',0.8);
+        scatter(ax, b - 0.10 - 0.25*rand(n,1), rain, 7, col, 'filled', ...
+                'MarkerFaceAlpha',0.35, 'MarkerEdgeAlpha',0.35);
+        q = quantile(x, [0.10 0.25 0.50 0.75 0.90]);
+        plot(ax, [b b], q([1 5]), 'Color',INK, 'LineWidth',0.8);
+        plot(ax, [b b], q([2 4]), 'Color',INK, 'LineWidth',3);
+        plot(ax, b, q(3), 'o', 'MarkerSize',4, ...
+             'MarkerFaceColor','w', 'MarkerEdgeColor',INK);
+    end
+    xlim(ax, [0.4 NBIN+0.6]);
+    xticks(ax, 1:NBIN);  xticklabels(ax, withCommas(round(ctr, -2)));
+    xlabel(ax, 'Upstream Release (m^3/s)');
+    ylabel(ax, 'Forecast Error (m^3/s)');
+    styleAxes(ax, FS);
+    exportFig(f, FIGD, ['fig1b_raincloud' suffix]);
 end
-xticks(ax, 1:NBIN);  xticklabels(ax, withCommas(round(ctr, -1)));
-xlabel(ax, 'Upstream Release (m^3/s)');
-ylabel(ax, 'Forecast Error (m^3/s)');
-styleAxes(ax, FS);
-exportFig(f, FIGD, 'fig1b_raincloud');
-%}
 
 %% ========================================================= (c) DDU WINDOW
 win = dt >= datetime(2024,7,10) & dt <= datetime(2024,7,24);
@@ -127,7 +158,7 @@ xlim(ax, [tw(1) tw(end)]);
 ylabel(ax, 'Forecast Error (m^3/s)');
 legend(ax, 'Location','southoutside', 'Orientation','horizontal', 'Box','off', 'FontSize',FS);
 styleAxes(ax, FS);
-exportFig(f, FIGD, 'fig2d_ddu_window');
+exportFig(f, FIGD, ['fig2d_ddu_window' suffix]);
 
 %% ---------------------------------------------------------------- helpers
 function styleAxes(ax, FS)
